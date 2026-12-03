@@ -37,10 +37,10 @@ export function buildTerrain(ctx: WorldContext): WorldModule {
     // A few centimetres of grain everywhere, then wind ripples in the dry sand band.
     const grain = micro.noise2(x * 1.9, z * 1.9) * 0.018 + micro.noise2(x * 6.1, z * 6.1) * 0.006;
     const band = smoothstep(0.12, 0.9, y) * (1 - smoothstep(2.1, 3.4, y));
-    const warp = micro.fbm(x * 0.14 + 4, z * 0.14 - 2, 2) * 3.4;
+    const warp = micro.fbm(x * 0.14 + 4, z * 0.14 - 2, 2) * 6.5;
     const ripple =
-      Math.sin(x * 0.95 + z * 0.42 + warp) * 0.042 +
-      Math.sin(x * 0.47 - z * 0.9 + warp * 1.7) * 0.017;
+      Math.sin(x * 2.2 + z * 1.1 + warp) * 0.008 +
+      Math.sin(x * 0.9 - z * 1.7 + warp * 1.7) * 0.004;
     y += grain + ripple * band;
 
     pos.setY(i, y);
@@ -92,16 +92,16 @@ export function buildTerrain(ctx: WorldContext): WorldModule {
     roughness: 0.9,
     metalness: 0,
     normalMap: maps.normal,
-    normalScale: new THREE.Vector2(0.55, 0.55),
+    normalScale: new THREE.Vector2(0.18, 0.18),
     roughnessMap: maps.roughness,
     map: maps.albedo,
     envMapIntensity: 0.45,
     dithering: true,
   });
 
-  material.map!.repeat.set(300, 300);
-  material.normalMap!.repeat.set(170, 170);
-  material.roughnessMap!.repeat.set(210, 210);
+  material.map!.repeat.set(160, 160);
+  material.normalMap!.repeat.set(180, 180);
+  material.roughnessMap!.repeat.set(120, 120);
 
   // Damp sand reads wetter: drop roughness where aWet is high.
   material.onBeforeCompile = (shader) => {

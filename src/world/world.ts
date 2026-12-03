@@ -24,6 +24,8 @@ import { buildForest } from './forest';
 import { buildPeople } from './people';
 import { buildStreet } from './street';
 import { buildHarbor } from './harbor';
+import { buildTownYard } from './townyard';
+import { buildBirds } from './birds';
 import { buildBeachDetail } from './beachdetail';
 import { buildTownBack } from './townback';
 
@@ -81,6 +83,8 @@ export async function createWorld(
     { label: 'harbor', build: () => buildHarbor(makeCtx(13)) },
     { label: 'beachdetail', build: () => buildBeachDetail(makeCtx(19)) },
     { label: 'townback', build: () => buildTownBack(makeCtx(20)) },
+    { label: 'townyard', build: () => buildTownYard(makeCtx(21)) },
+    { label: 'birds', build: () => buildBirds(makeCtx(22)) },
   ];
 
   for (let i = 0; i < steps.length; i++) {
@@ -92,7 +96,7 @@ export async function createWorld(
   }
 
   /* --------------------------------------------------------------- lighting */
-  const sun = new THREE.DirectionalLight(PALETTE.sunLight, 2.45);
+  const sun = new THREE.DirectionalLight(PALETTE.sunLight, 3.1);
   sun.castShadow = quality.shadows;
   sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
   sun.shadow.camera.near = 1;
@@ -107,14 +111,14 @@ export async function createWorld(
   sun.target.position.set(0, 0, 150);
   scene.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xc8e9f7, 0xdcb184, 0.78);
+  const hemi = new THREE.HemisphereLight(0xb9dff2, 0xcf9f6e, 0.42);
   scene.add(hemi);
 
-  const ambient = new THREE.AmbientLight(0x9dc6dd, 0.14);
+  const ambient = new THREE.AmbientLight(0x9dc6dd, 0.08);
   scene.add(ambient);
 
   // A soft warm bounce off the sand, kept cheap.
-  const bounce = new THREE.DirectionalLight(0xffd9a8, 0.18);
+  const bounce = new THREE.DirectionalLight(0xffd9a8, 0.1);
   bounce.position.set(-0.4, -0.5, -0.7);
   scene.add(bounce);
 
@@ -130,7 +134,7 @@ export async function createWorld(
     const target = pmrem.fromScene(envScene, 0.04, 1, 20000);
     envTexture = target.texture;
     scene.environment = envTexture;
-    scene.environmentIntensity = 0.62;
+    scene.environmentIntensity = 0.42;
     envSky.dispose?.();
     pmrem.dispose();
   } catch {

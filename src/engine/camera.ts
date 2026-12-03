@@ -208,7 +208,7 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
           desired.y = pivot.y + (desired.y - pivot.y) * Math.max(0.6, safe) + 0.1;
         }
 
-        const k = introBlend < 1 ? 3.2 : 9.5;
+        const k = introBlend < 1 ? 5.4 : 9.5;
         camera.position.x = THREE.MathUtils.damp(camera.position.x, desired.x, k, dt);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, desired.y, k + 1.6, dt);
         camera.position.z = THREE.MathUtils.damp(camera.position.z, desired.z, k, dt);
@@ -226,6 +226,11 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
         currentLook.z = THREE.MathUtils.damp(currentLook.z, lookTarget.z, lookK, dt);
         camera.lookAt(currentLook);
       }
+
+      // Hard floor: during the hand-off from the opening dolly the camera travels a
+      // long way, so never let it end up buried in a dune or under the sea.
+      const floorY = Math.max(hf.heightAt(camera.position.x, camera.position.z) + 0.6, 0.95);
+      if (camera.position.y < floorY) camera.position.y = floorY;
 
       // roll into turns, tiny and post-lookAt so it survives
       const targetRoll = -input.lookX * 6 + (player.grounded ? 0 : -0.015);
@@ -286,7 +291,7 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
       camera.lookAt(currentLook);
       camera.rotateZ(Math.sin(elapsed * 0.35) * 0.006);
 
-      fov = THREE.MathUtils.damp(camera.fov, 46, 1.1, dt);
+      fov = THREE.MathUtils.damp(camera.fov, 47, 1.1, dt);
       camera.fov = fov;
       camera.updateProjectionMatrix();
     },

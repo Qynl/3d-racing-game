@@ -198,6 +198,12 @@ async function boot() {
       cameraRig.yaw = yaw;
       cameraRig.pitch = pitch;
     },
+    freecam(p: [number, number, number], l: [number, number, number]) {
+      freeCam = { p, l };
+    },
+    releaseCam() {
+      freeCam = null;
+    },
     info() {
       return {
         player: controller.position.toArray(),
@@ -280,10 +286,18 @@ function startLoop() {
       void depth;
     }
 
+    if (freeCam) {
+      cameraRig.camera.position.set(freeCam.p[0], freeCam.p[1], freeCam.p[2]);
+      cameraRig.camera.lookAt(freeCam.l[0], freeCam.l[1], freeCam.l[2]);
+      cameraRig.camera.updateProjectionMatrix();
+    }
+
     postfx.render(dt);
   };
   requestAnimationFrame(tick);
 }
+
+let freeCam: { p: [number, number, number]; l: [number, number, number] } | null = null;
 
 let lastYaw = 0;
 function yawRate(yaw: number): number {

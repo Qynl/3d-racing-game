@@ -208,6 +208,13 @@ export class Heightfield {
       const g3 = tmpC.setHex(PALETTE.grassShade);
       const shade = clamp(0.5 + n.fbm(x * 0.07 - 5, z * 0.07 + 2, 3) * 0.9, 0, 1);
       g1.lerp(g2, shade).lerp(g3, smoothstep(0.45, 0.95, shade) * 0.8);
+      // sun-dried golden patches, so the hills are not one flat green
+      const dry = smoothstep(
+        0.42,
+        0.86,
+        n.fbm(x * 0.019 + 13, z * 0.019 - 7, 3) * 0.5 + 0.5,
+      );
+      g1.lerp(tmpD.setHex(0xa8a05c), dry * 0.6);
       target.lerp(g1, grassMix * 0.95);
     }
 
@@ -250,6 +257,7 @@ const TMP_NORMAL = new THREE.Vector3();
 const tmpA = new THREE.Color();
 const tmpB = new THREE.Color();
 const tmpC = new THREE.Color();
+const tmpD = new THREE.Color();
 
 export const smoother = smootherstep;
 

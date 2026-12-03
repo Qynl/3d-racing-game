@@ -9,7 +9,7 @@ export const WORLD_SIZE = 760; // metres, square terrain centred on the origin
 export const SEA_LEVEL = 0;
 
 /** Warm late-afternoon sun, ~25° above the horizon, out over the bay. */
-export const SUN_DIR = new THREE.Vector3(0.42, 0.62, 0.66).normalize();
+export const SUN_DIR = new THREE.Vector3(0.46, 0.33, 0.82).normalize();
 
 export const PALETTE = {
   /* ground */
@@ -64,16 +64,16 @@ export const PALETTE = {
 
 /** Golden-hour grade used by the post stack and fog. */
 export const GRADE = {
-  exposure: 0.74,
-  bloomStrength: 0.26,
-  bloomThreshold: 1.05,
-  bloomRadius: 0.48,
-  fogNear: 170,
-  fogFar: 1600,
-  grain: 0.022,
-  vignette: 0.3,
-  saturation: 1.18,
-  contrast: 1.05,
+  exposure: 0.7,
+  bloomStrength: 0.3,
+  bloomThreshold: 1.0,
+  bloomRadius: 0.5,
+  fogNear: 220,
+  fogFar: 1900,
+  grain: 0.016,
+  vignette: 0.34,
+  saturation: 1.22,
+  contrast: 1.12,
 } as const;
 
 export type QualityName = 'low' | 'medium' | 'high';
