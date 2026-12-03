@@ -1,113 +1,76 @@
 /**
- * The walker: a stylised Hawaiian surfer, built from lathed silhouettes and rounded
- * primitives, rigged with plain groups and animated procedurally. No external assets.
+ * The walker: a stylised Hawaiian surfer, built from lathed silhouettes and tapered
+ * limbs, rigged with plain groups and animated procedurally. No external assets.
  *
- * Everything is tuned around one rule: nothing on the character may be pure white.
- * The linen top is deliberately dull (#d8cbb2) so it never blooms into a glowing blob
- * under the low sun, and every material is rough and non-metallic.
+ * Silhouette rules:
+ *  - every limb is a tapered form whose end radius matches the joint sphere exactly,
+ *    so no ball ever pops out of the arm or leg;
+ *  - 1.78 m tall, 0.44 m across the shoulders, 0.92 m of leg;
+ *  - nothing on the character is pure white — the linen top is dull cream so it never
+ *    blooms into a glowing blob under a low sun.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AnimState, CharacterRig } from './types';
 
-const SKIN = 0xb9805a;
-const SKIN_SHADE = 0xa06c4a;
-const SKIN_DEEP = 0x8a5a3c;
-const HAIR = 0x2a1c14;
-const HAIR_LIGHT = 0x3a281c;
-const SHIRT = 0xd8cbb2;
-const SHIRT_SHADE = 0xc3b598;
-const SHORTS = 0x1f6f68;
-const SHORTS_DARK = 0x1a5a55;
-const CORD = 0xe0d2b6;
-const SHELL = 0xeadcc0;
-const NAIL = 0xc9a183;
+/* ---------------------------------------------------------------- palette */
 
-const HIP_Y = 0.94;
-const THIGH = 0.4;
-const SHIN = 0.4;
+const SKIN = 0xb9805a;
+const SKIN_SHADE = 0xa26f4b;
+const SKIN_DEEP = 0x89583a;
+const SKIN_KNUCKLE = 0xa96f4e;
+const HAIR = 0x2b1c14;
+const HAIR_LIGHT = 0x412a1b;
+const SHIRT = 0xd8cbb2;
+const SHIRT_SHADE = 0xbfb092;
+const SHORTS = 0x1f6f68;
+const SHORTS_DARK = 0x185852;
+const CORD = 0xd9c9aa;
+const SHELL = 0xe4d4b6;
+const NAIL = 0xc59d7c;
+const EYE_WHITE = 0xd9cdb8;
+const EYE = 0x241a12;
+const HIBISCUS = 0xc94f45;
+const HIBISCUS_CENTRE = 0xe0b34a;
+
+/* ------------------------------------------------------------------ rig */
+
+const HIP_Y = 0.95;
+const THIGH = 0.43;
+const SHIN = 0.42;
+const ANKLE_Y = 0.08;
 
 export function buildCharacter(): CharacterRig {
   const root = new THREE.Group();
   root.name = 'player';
 
-  /* ------------------------------------------------------------- materials */
-  const skinMat = new THREE.MeshStandardMaterial({
-    color: SKIN,
-    roughness: 0.72,
-    metalness: 0,
-    envMapIntensity: 0.55,
-  });
-  const skinShade = new THREE.MeshStandardMaterial({
-    color: SKIN_SHADE,
-    roughness: 0.76,
-    metalness: 0,
-    envMapIntensity: 0.5,
-  });
-  const skinDeep = new THREE.MeshStandardMaterial({
-    color: SKIN_DEEP,
-    roughness: 0.8,
-    metalness: 0,
-    envMapIntensity: 0.45,
-  });
-  const hairMat = new THREE.MeshStandardMaterial({
-    color: HAIR,
-    roughness: 0.62,
-    metalness: 0,
-    envMapIntensity: 0.35,
-  });
-  const hairLight = new THREE.MeshStandardMaterial({
-    color: HAIR_LIGHT,
-    roughness: 0.66,
-    metalness: 0,
-    envMapIntensity: 0.35,
-  });
-  const shirtMat = new THREE.MeshStandardMaterial({
-    color: SHIRT,
-    roughness: 0.95,
-    metalness: 0,
-    envMapIntensity: 0.4,
-  });
-  const shirtShade = new THREE.MeshStandardMaterial({
-    color: SHIRT_SHADE,
-    roughness: 0.96,
-    metalness: 0,
-    envMapIntensity: 0.35,
-  });
-  const shortMat = new THREE.MeshStandardMaterial({
-    color: SHORTS,
-    roughness: 0.88,
-    metalness: 0,
-    envMapIntensity: 0.4,
-  });
-  const shortDark = new THREE.MeshStandardMaterial({
-    color: SHORTS_DARK,
-    roughness: 0.9,
-    metalness: 0,
-    envMapIntensity: 0.35,
-  });
-  const cordMat = new THREE.MeshStandardMaterial({
-    color: CORD,
-    roughness: 0.85,
-    metalness: 0,
-  });
+  /* ------------------------------------------------------------ materials */
+
+  const skinMat = mat(SKIN, 0.7, 0.5);
+  const skinShade = mat(SKIN_SHADE, 0.74, 0.45);
+  const skinDeep = mat(SKIN_DEEP, 0.78, 0.4);
+  const knuckleMat = mat(SKIN_KNUCKLE, 0.72, 0.42);
+  const hairMat = mat(HAIR, 0.6, 0.3);
+  const hairLight = mat(HAIR_LIGHT, 0.64, 0.3);
+  const shirtMat = mat(SHIRT, 0.95, 0.35);
+  const shirtShade = mat(SHIRT_SHADE, 0.96, 0.3);
+  const shortMat = mat(SHORTS, 0.88, 0.38);
+  const shortDark = mat(SHORTS_DARK, 0.9, 0.34);
+  const cordMat = mat(CORD, 0.85, 0.3);
   const shellMat = new THREE.MeshStandardMaterial({
     color: SHELL,
-    roughness: 0.42,
-    metalness: 0.03,
-    envMapIntensity: 0.8,
+    roughness: 0.38,
+    metalness: 0.04,
+    envMapIntensity: 0.85,
   });
-  const eyeMat = new THREE.MeshStandardMaterial({
-    color: 0x1b1410,
-    roughness: 0.28,
-    metalness: 0,
-  });
-  const nailMat = new THREE.MeshStandardMaterial({
-    color: NAIL,
-    roughness: 0.55,
-    metalness: 0,
-  });
+  const eyeWhiteMat = mat(EYE_WHITE, 0.35, 0.5);
+  const eyeMat = mat(EYE, 0.25, 0.5);
+  const nailMat = mat(NAIL, 0.5, 0.4);
+  const flowerMat = mat(HIBISCUS, 0.62, 0.4);
+  const flowerCentre = mat(HIBISCUS_CENTRE, 0.55, 0.5);
 
-  /* ------------------------------------------------------------------ rig */
+  /* ---------------------------------------------------------------- body */
+
   const body = new THREE.Group();
   root.add(body);
 
@@ -115,277 +78,468 @@ export function buildCharacter(): CharacterRig {
   hips.position.y = HIP_Y;
   body.add(hips);
 
-  // pelvis under the shorts
-  const pelvis = mesh(new THREE.SphereGeometry(0.155, 22, 16), skinMat);
-  pelvis.scale.set(1.04, 0.8, 0.74);
-  pelvis.position.y = 0.015;
+  // pelvis, hidden under the shorts but filling the silhouette
+  const pelvis = mesh(new THREE.SphereGeometry(0.152, 24, 16), skinMat);
+  pelvis.scale.set(1.03, 0.82, 0.76);
+  pelvis.position.y = 0.018;
   hips.add(pelvis);
 
   const torso = new THREE.Group();
-  torso.position.y = 0.08;
+  torso.position.y = 0.03;
   hips.add(torso);
 
-  /* ------------------------------------------------------------- torso skin */
+  /* ---------------------------------------------------------- torso shape */
+
   const torsoProfile = [
-    new THREE.Vector2(0.126, 0.0),
-    new THREE.Vector2(0.137, 0.055),
-    new THREE.Vector2(0.152, 0.125),
-    new THREE.Vector2(0.173, 0.2),
-    new THREE.Vector2(0.19, 0.27),
-    new THREE.Vector2(0.193, 0.325),
-    new THREE.Vector2(0.174, 0.385),
-    new THREE.Vector2(0.126, 0.425),
-    new THREE.Vector2(0.074, 0.455),
+    new THREE.Vector2(0.125, 0.0),
+    new THREE.Vector2(0.134, 0.05),
+    new THREE.Vector2(0.146, 0.115),
+    new THREE.Vector2(0.166, 0.185),
+    new THREE.Vector2(0.192, 0.255),
+    new THREE.Vector2(0.2, 0.315),
+    new THREE.Vector2(0.186, 0.365),
+    new THREE.Vector2(0.138, 0.415),
+    new THREE.Vector2(0.082, 0.452),
   ];
-  const torsoGeo = new THREE.LatheGeometry(torsoProfile, 30);
-  const torsoMesh = mesh(torsoGeo, skinMat);
-  torsoMesh.scale.set(1, 1, 0.74);
+  const torsoMesh = mesh(new THREE.LatheGeometry(torsoProfile, 32), skinMat);
+  torsoMesh.scale.set(1, 1, 0.72);
   torso.add(torsoMesh);
 
-  // collarbone / chest plane, a subtle raised form
-  const collar = mesh(new THREE.SphereGeometry(0.095, 18, 12), skinMat);
-  collar.scale.set(1.25, 0.55, 0.55);
-  collar.position.set(0, 0.395, 0.055);
-  torso.add(collar);
+  // pectoral plane and collarbones
+  const chest = mesh(new THREE.SphereGeometry(0.102, 20, 14), skinMat);
+  chest.scale.set(1.42, 0.56, 0.6);
+  chest.position.set(0, 0.335, 0.052);
+  torso.add(chest);
 
-  /* ----------------------------------------------------------------- shirt */
+  for (const side of [-1, 1]) {
+    const clavicle = mesh(new THREE.CapsuleGeometry(0.012, 0.1, 3, 8), skinShade);
+    clavicle.rotation.z = Math.PI / 2;
+    clavicle.rotation.y = side * 0.22;
+    clavicle.position.set(side * 0.075, 0.4, 0.055);
+    torso.add(clavicle);
+  }
+
+  // a soft belly plane so the lathe never looks like a vase
+  const abs = mesh(new THREE.SphereGeometry(0.125, 18, 12), skinShade);
+  abs.scale.set(1.0, 0.6, 0.42);
+  abs.position.set(0, 0.1, 0.075);
+  torso.add(abs);
+
+  /* --------------------------------------------------------------- shirt */
+
   const shirtProfile = [
-    new THREE.Vector2(0.136, 0.004),
-    new THREE.Vector2(0.147, 0.062),
-    new THREE.Vector2(0.163, 0.13),
-    new THREE.Vector2(0.184, 0.205),
-    new THREE.Vector2(0.2, 0.275),
-    new THREE.Vector2(0.199, 0.33),
-    new THREE.Vector2(0.172, 0.382),
+    new THREE.Vector2(0.133, 0.006),
+    new THREE.Vector2(0.142, 0.062),
+    new THREE.Vector2(0.155, 0.128),
+    new THREE.Vector2(0.175, 0.2),
+    new THREE.Vector2(0.2, 0.268),
+    new THREE.Vector2(0.202, 0.318),
+    new THREE.Vector2(0.184, 0.352),
   ];
-  const shirtGeo = new THREE.LatheGeometry(shirtProfile, 30);
-  const shirt = mesh(shirtGeo, shirtMat);
-  shirt.scale.set(1, 1, 0.765);
+  const shirt = mesh(new THREE.LatheGeometry(shirtProfile, 32), shirtMat);
+  shirt.scale.set(1, 1, 0.745);
   torso.add(shirt);
 
-  // hem, rolled
-  const hem = mesh(new THREE.TorusGeometry(0.137, 0.0095, 6, 30), shirtShade);
+  // rolled hem
+  const hem = mesh(new THREE.TorusGeometry(0.134, 0.0095, 6, 32), shirtShade);
   hem.rotation.x = Math.PI / 2;
-  hem.position.y = 0.006;
-  hem.scale.set(1, 0.765, 1);
+  hem.position.y = 0.008;
+  hem.scale.set(1, 0.745, 1);
   torso.add(hem);
 
-  // neckline trim
-  const neckTrim = mesh(new THREE.TorusGeometry(0.172, 0.008, 6, 30), shirtShade);
-  neckTrim.rotation.x = Math.PI / 2;
-  neckTrim.position.y = 0.382;
-  neckTrim.scale.set(1, 0.765, 1);
-  torso.add(neckTrim);
+  // scooped neckline: a skin-coloured chest opening sitting just proud of the shirt,
+  // then a rolled trim around its edge, so it reads as a real cut rather than a bib
+  const chestOpening = mesh(new THREE.SphereGeometry(0.086, 20, 14), skinMat);
+  chestOpening.scale.set(1.0, 0.66, 0.3);
+  chestOpening.position.set(0, 0.336, 0.133);
+  torso.add(chestOpening);
 
-  // a soft chest seam and hem stitching
-  const seam = mesh(new THREE.BoxGeometry(0.006, 0.2, 0.004), shirtShade);
-  seam.position.set(0, 0.16, 0.148);
-  torso.add(seam);
-
-  // tank-top straps over each shoulder
   for (const side of [-1, 1]) {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.115, 0.36, 0.115),
-      new THREE.Vector3(side * 0.152, 0.425, 0.045),
-      new THREE.Vector3(side * 0.15, 0.428, -0.05),
-      new THREE.Vector3(side * 0.1, 0.37, -0.105),
+    const neckCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.096, 0.358, 0.088),
+      new THREE.Vector3(side * 0.074, 0.34, 0.128),
+      new THREE.Vector3(side * 0.032, 0.318, 0.148),
+      new THREE.Vector3(0, 0.312, 0.15),
     ]);
-    const strap = mesh(new THREE.TubeGeometry(curve, 12, 0.021, 7, false), shirtMat);
-    strap.scale.z = 1;
+    const trim = mesh(new THREE.TubeGeometry(neckCurve, 16, 0.0072, 6, false), shirtShade);
+    torso.add(trim);
+  }
+
+  // straps over the shoulders, front to back
+  for (const side of [-1, 1]) {
+    const strapCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.105, 0.348, 0.1),
+      new THREE.Vector3(side * 0.145, 0.4, 0.05),
+      new THREE.Vector3(side * 0.152, 0.418, -0.005),
+      new THREE.Vector3(side * 0.12, 0.39, -0.075),
+      new THREE.Vector3(side * 0.095, 0.345, -0.105),
+    ]);
+    const strap = mesh(new THREE.TubeGeometry(strapCurve, 16, 0.0195, 7, false), shirtMat);
     torso.add(strap);
   }
 
-  /* --------------------------------------------------------------- neck/head */
-  const neck = mesh(new THREE.CylinderGeometry(0.054, 0.062, 0.115, 16), skinMat);
-  neck.position.y = 0.49;
+  // fabric folds: two soft creases down the front and one at the side
+  for (const [x, y, z, len, twist] of [
+    [-0.062, 0.25, 0.139, 0.15, 0.18],
+    [0.074, 0.22, 0.132, 0.12, -0.25],
+    [0.155, 0.19, 0.045, 0.1, 0.5],
+  ]) {
+    const fold = mesh(new THREE.CapsuleGeometry(0.0045, len, 3, 6), shirtShade);
+    fold.position.set(x, y, z);
+    fold.rotation.z = twist;
+    fold.rotation.x = -0.08;
+    torso.add(fold);
+  }
+
+  /* ------------------------------------------------------------- neck/head */
+
+  const neck = mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.15, 16), skinMat);
+  neck.position.y = 0.5;
   torso.add(neck);
 
   const head = new THREE.Group();
-  head.position.y = 0.6;
+  head.position.y = 0.655;
   torso.add(head);
 
-  const skull = mesh(new THREE.SphereGeometry(0.113, 26, 20), skinMat);
-  skull.scale.set(0.93, 1.06, 0.99);
+  const skull = mesh(new THREE.SphereGeometry(0.113, 24, 18), skinMat);
+  skull.scale.set(0.94, 1.06, 0.99);
   head.add(skull);
 
-  const jaw = mesh(new THREE.SphereGeometry(0.083, 20, 14), skinMat);
-  jaw.scale.set(0.94, 0.82, 0.92);
-  jaw.position.set(0, -0.048, 0.025);
+  const jaw = mesh(new THREE.SphereGeometry(0.084, 18, 14), skinMat);
+  jaw.scale.set(0.95, 0.84, 0.94);
+  jaw.position.set(0, -0.046, 0.022);
   head.add(jaw);
 
-  const chin = mesh(new THREE.SphereGeometry(0.043, 14, 10), skinMat);
-  chin.scale.set(1.05, 0.8, 0.9);
-  chin.position.set(0, -0.085, 0.062);
+  const chin = mesh(new THREE.SphereGeometry(0.042, 16, 12), skinMat);
+  chin.scale.set(1.05, 0.78, 0.86);
+  chin.position.set(0, -0.084, 0.058);
   head.add(chin);
 
-  // nose bridge + tip
-  const nose = mesh(new THREE.CapsuleGeometry(0.017, 0.035, 4, 10), skinShade);
-  nose.rotation.x = Math.PI / 2.3;
-  nose.position.set(0, 0.004, 0.104);
-  head.add(nose);
-  const noseTip = mesh(new THREE.SphereGeometry(0.019, 12, 10), skinMat);
-  noseTip.position.set(0, -0.012, 0.113);
-  head.add(noseTip);
-
-  // eyes: socket shadow, white, iris, brow
   for (const side of [-1, 1]) {
-    const socket = mesh(new THREE.SphereGeometry(0.023, 12, 10), skinShade);
-    socket.scale.set(1.1, 0.72, 0.55);
-    socket.position.set(side * 0.042, 0.017, 0.091);
+    const cheek = mesh(new THREE.SphereGeometry(0.043, 14, 12), skinShade);
+    cheek.scale.set(1, 0.78, 0.7);
+    cheek.position.set(side * 0.062, -0.018, 0.062);
+    head.add(cheek);
+  }
+
+  // nose: bridge, tip and two small nostril shadows
+  const bridge = mesh(new THREE.CapsuleGeometry(0.0145, 0.036, 4, 10), skinMat);
+  bridge.rotation.x = Math.PI / 2.25;
+  bridge.position.set(0, 0.008, 0.103);
+  head.add(bridge);
+  const noseTip = mesh(new THREE.SphereGeometry(0.019, 14, 12), skinMat);
+  noseTip.scale.set(1, 0.86, 1.05);
+  noseTip.position.set(0, -0.014, 0.113);
+  head.add(noseTip);
+  for (const side of [-1, 1]) {
+    const nostril = mesh(new THREE.SphereGeometry(0.0055, 8, 6), skinDeep);
+    nostril.scale.set(1, 0.7, 0.6);
+    nostril.position.set(side * 0.0115, -0.024, 0.111);
+    head.add(nostril);
+  }
+
+  // eyes with lids so they do not read as googly balls
+  for (const side of [-1, 1]) {
+    const socket = mesh(new THREE.SphereGeometry(0.024, 14, 12), skinShade);
+    socket.scale.set(1.15, 0.78, 0.5);
+    socket.position.set(side * 0.043, 0.016, 0.09);
     head.add(socket);
 
-    const white = mesh(new THREE.SphereGeometry(0.0145, 12, 10), shellMat);
-    white.scale.set(1.05, 0.9, 0.7);
-    white.position.set(side * 0.042, 0.016, 0.104);
+    const white = mesh(new THREE.SphereGeometry(0.0145, 14, 12), eyeWhiteMat);
+    white.scale.set(1.05, 0.92, 0.7);
+    white.position.set(side * 0.043, 0.016, 0.104);
     head.add(white);
 
-    const iris = mesh(new THREE.SphereGeometry(0.0072, 10, 8), eyeMat);
-    iris.position.set(side * 0.042, 0.016, 0.115);
+    const iris = mesh(new THREE.SphereGeometry(0.0072, 12, 10), eyeMat);
+    iris.position.set(side * 0.043, 0.015, 0.114);
     head.add(iris);
 
-    const brow = mesh(new THREE.BoxGeometry(0.045, 0.009, 0.011), hairMat);
-    brow.position.set(side * 0.044, 0.045, 0.098);
-    brow.rotation.z = side * 0.12;
+    // upper lid, a skin-toned shell over the top third of the eye
+    const lid = mesh(
+      new THREE.SphereGeometry(0.0156, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.46),
+      skinMat,
+    );
+    lid.scale.set(1.06, 0.95, 0.74);
+    lid.position.set(side * 0.043, 0.02, 0.105);
+    lid.rotation.x = 0.18;
+    head.add(lid);
+
+    const brow = mesh(new THREE.CapsuleGeometry(0.0055, 0.04, 3, 8), hairMat);
+    brow.rotation.z = Math.PI / 2 + side * -0.14;
+    brow.position.set(side * 0.045, 0.045, 0.1);
     head.add(brow);
 
-    const ear = mesh(new THREE.SphereGeometry(0.022, 12, 10), skinShade);
-    ear.scale.set(0.4, 1, 0.62);
-    ear.position.set(side * 0.104, -0.005, -0.004);
+    const ear = mesh(new THREE.SphereGeometry(0.023, 14, 12), skinShade);
+    ear.scale.set(0.38, 1, 0.66);
+    ear.position.set(side * 0.105, -0.004, -0.004);
     head.add(ear);
   }
 
-  // mouth
-  const lip = mesh(new THREE.SphereGeometry(0.028, 12, 8), skinDeep);
-  lip.scale.set(1.25, 0.28, 0.45);
-  lip.position.set(0, -0.058, 0.1);
-  head.add(lip);
+  // mouth: two soft lips
+  const upperLip = mesh(new THREE.SphereGeometry(0.023, 14, 8), skinDeep);
+  upperLip.scale.set(1.5, 0.22, 0.42);
+  upperLip.position.set(0, -0.055, 0.1);
+  head.add(upperLip);
+  const lowerLip = mesh(new THREE.SphereGeometry(0.023, 14, 8), knuckleMat);
+  lowerLip.scale.set(1.35, 0.26, 0.45);
+  lowerLip.position.set(0, -0.064, 0.099);
+  head.add(lowerLip);
 
-  /* ------------------------------------------------------------------ hair */
+  /* ----------------------------------------------------------------- hair */
+
   const hairCap = mesh(
-    new THREE.SphereGeometry(0.119, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    new THREE.SphereGeometry(0.119, 26, 20, 0, Math.PI * 2, 0, Math.PI * 0.56),
     hairMat,
   );
-  hairCap.scale.set(1.0, 1.07, 1.03);
-  hairCap.position.y = 0.02;
+  hairCap.scale.set(1.01, 1.08, 1.04);
+  hairCap.position.y = 0.018;
   head.add(hairCap);
 
-  // swept strand clumps: back and to the right, like it just dried in the wind
-  for (let i = 0; i < 16; i++) {
-    const a = -2.4 + (i / 15) * 4.8;
-    const crown = 0.06 + Math.random() * 0.03;
-    const len = 0.085 + Math.random() * 0.06;
-    const strand = mesh(new THREE.CapsuleGeometry(0.015, len, 3, 6), i % 3 === 0 ? hairLight : hairMat);
+  // swept clumps — seeded so the cut is stable between reloads
+  let seed = 817;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let i = 0; i < 22; i++) {
+    const a = -2.5 + (i / 21) * 5.0;
+    const len = 0.075 + rnd() * 0.075;
+    const strand = mesh(
+      new THREE.CapsuleGeometry(0.012 + rnd() * 0.008, len, 2, 5),
+      i % 4 === 0 ? hairLight : hairMat,
+    );
     strand.position.set(
-      Math.sin(a) * (0.075 + Math.random() * 0.03),
-      crown + 0.035 - Math.random() * 0.02,
-      Math.cos(a) * (0.06 + Math.random() * 0.03) - 0.01,
+      Math.sin(a) * (0.072 + rnd() * 0.034),
+      0.062 + rnd() * 0.04,
+      Math.cos(a) * (0.058 + rnd() * 0.034) - 0.012,
     );
-    strand.rotation.set(
-      -0.9 + Math.random() * 0.5,
-      a + Math.PI / 2,
-      Math.sin(a) * 0.55 + (Math.random() - 0.5) * 0.25,
-    );
-    strand.scale.set(1, 1, 0.8);
+    strand.rotation.set(-0.85 + rnd() * 0.55, a + Math.PI / 2, Math.sin(a) * 0.6 + (rnd() - 0.5) * 0.3);
+    strand.scale.set(1, 1, 0.78);
     head.add(strand);
   }
 
-  // a few curls at the nape
-  for (let i = 0; i < 4; i++) {
-    const curl = mesh(new THREE.SphereGeometry(0.024, 10, 8), hairMat);
-    curl.position.set(-0.04 + i * 0.028, -0.045 - Math.random() * 0.02, -0.088);
-    curl.scale.set(1, 0.8, 0.7);
+  for (let i = 0; i < 6; i++) {
+    const curl = mesh(new THREE.SphereGeometry(0.022, 10, 8), i % 3 === 0 ? hairLight : hairMat);
+    curl.position.set(-0.05 + i * 0.021, -0.044 - rnd() * 0.024, -0.086);
+    curl.scale.set(1, 0.8, 0.72);
     head.add(curl);
   }
 
+  // a hibiscus tucked behind the left ear
+  const flower = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const petal = mesh(new THREE.SphereGeometry(0.021, 10, 8), flowerMat);
+    petal.scale.set(1, 0.28, 1.35);
+    petal.position.set(Math.cos(a) * 0.021, 0, Math.sin(a) * 0.021);
+    petal.rotation.y = -a;
+    flower.add(petal);
+  }
+  const centre = mesh(new THREE.SphereGeometry(0.008, 8, 6), flowerCentre);
+  centre.scale.y = 0.7;
+  flower.add(centre);
+  const stamen = mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.03, 5), flowerCentre);
+  stamen.position.set(0, 0.014, 0.014);
+  stamen.rotation.x = 0.5;
+  flower.add(stamen);
+  flower.position.set(0.092, 0.03, -0.032);
+  flower.rotation.set(-0.4, 0.5, 0.3);
+  flower.scale.setScalar(1.15);
+  head.add(flower);
+
+  /* ------------------------------------------------------------------ hat */
+
+  const strawMat = new THREE.MeshStandardMaterial({
+    color: 0xd9bd88,
+    roughness: 0.96,
+    metalness: 0,
+  });
+  const bandMat = new THREE.MeshStandardMaterial({ color: 0x25464f, roughness: 0.8 });
+  const lensMat = new THREE.MeshStandardMaterial({
+    color: 0x14181a,
+    roughness: 0.22,
+    metalness: 0.28,
+  });
+
+  const hat = new THREE.Group();
+  hat.position.set(0, 0.078, -0.004);
+  hat.rotation.x = -0.07;
+
+  const brim = mesh(new THREE.CylinderGeometry(0.325, 0.34, 0.012, 36), strawMat);
+  brim.scale.z = 0.94;
+  brim.castShadow = true;
+  hat.add(brim);
+
+  const crown = mesh(new THREE.CylinderGeometry(0.125, 0.158, 0.115, 28), strawMat);
+  crown.position.y = 0.058;
+  crown.castShadow = true;
+  hat.add(crown);
+
+  const crownTop = mesh(new THREE.SphereGeometry(0.126, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), strawMat);
+  crownTop.scale.set(1, 0.34, 1);
+  crownTop.position.y = 0.112;
+  hat.add(crownTop);
+
+  const band = mesh(new THREE.CylinderGeometry(0.16, 0.163, 0.032, 28), bandMat);
+  band.position.y = 0.018;
+  hat.add(band);
+
+  // a loose ribbon tail at the back
+  const tail = mesh(new THREE.BoxGeometry(0.05, 0.14, 0.008), bandMat);
+  tail.position.set(0.02, -0.03, -0.155);
+  tail.rotation.set(0.2, 0, 0.16);
+  hat.add(tail);
+
+  head.add(hat);
+
+  /* ----------------------------------------------------------- sunglasses */
+
+  for (const side of [-1, 1]) {
+    const lens = mesh(new THREE.CircleGeometry(0.026, 20), lensMat);
+    lens.position.set(side * 0.043, 0.016, 0.118);
+    lens.rotation.y = side * -0.22;
+    head.add(lens);
+
+    const frame = mesh(new THREE.TorusGeometry(0.0265, 0.0035, 4, 20), lensMat);
+    frame.position.set(side * 0.043, 0.016, 0.1175);
+    frame.rotation.y = side * -0.22;
+    head.add(frame);
+
+    const arm = mesh(new THREE.BoxGeometry(0.006, 0.005, 0.085), lensMat);
+    arm.position.set(side * 0.068, 0.02, 0.075);
+    arm.rotation.y = side * 0.32;
+    head.add(arm);
+  }
+  const glassesBridge = mesh(new THREE.BoxGeometry(0.022, 0.004, 0.005), lensMat);
+  glassesBridge.position.set(0, 0.02, 0.119);
+  head.add(glassesBridge);
+
   /* ------------------------------------------------------------- necklace */
-  const necklace = mesh(new THREE.TorusGeometry(0.078, 0.0055, 6, 24), cordMat);
-  necklace.rotation.x = Math.PI / 2 - 0.24;
-  necklace.position.set(0, 0.445, 0.012);
+
+  const necklace = mesh(new THREE.TorusGeometry(0.077, 0.0055, 6, 26), cordMat);
+  necklace.rotation.x = Math.PI / 2 - 0.3;
+  necklace.position.set(0, 0.437, 0.018);
   torso.add(necklace);
-  for (let i = 0; i < 7; i++) {
-    const t = i / 6;
-    const a = Math.PI * (0.18 + t * 0.64);
-    const shell = mesh(new THREE.SphereGeometry(0.0085, 8, 6), shellMat);
-    shell.scale.set(1, 1.25, 0.55);
+
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    const a = Math.PI * (0.13 + t * 0.74);
+    const shell = mesh(new THREE.SphereGeometry(0.0082, 8, 6), shellMat);
+    shell.scale.set(1, 1.3, 0.5);
     shell.position.set(
       Math.cos(a) * 0.077,
-      0.443 - Math.sin(a) * 0.077 * 0.28,
-      0.012 + Math.sin(a) * 0.077 * 1.02,
+      0.435 - Math.sin(a) * 0.077 * 0.3,
+      0.018 + Math.sin(a) * 0.077,
     );
+    shell.rotation.z = a;
     torso.add(shell);
   }
 
-  /* ------------------------------------------------------------------ arms */
+  /* ----------------------------------------------------------------- arms */
+
   interface Arm {
     shoulder: THREE.Group;
     elbow: THREE.Group;
     side: number;
+    restZ: number;
   }
   const arms: Arm[] = [];
 
   for (const side of [-1, 1]) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.204, 0.395, 0);
+    shoulder.position.set(side * 0.146, 0.383, 0);
     torso.add(shoulder);
 
-    const deltoid = mesh(new THREE.SphereGeometry(0.068, 18, 14), skinMat);
-    deltoid.scale.set(1.05, 1.1, 0.95);
-    deltoid.position.y = -0.01;
+    // deltoid shell, overlapping the torso so the socket reads as muscle, not a ball
+    const deltoid = mesh(new THREE.SphereGeometry(0.065, 20, 16), skinMat);
+    deltoid.scale.set(1.1, 1.16, 1.0);
+    deltoid.position.set(side * -0.006, 0.004, 0);
     shoulder.add(deltoid);
 
-    const upper = mesh(new THREE.CapsuleGeometry(0.049, 0.17, 6, 14), skinMat);
-    upper.position.y = -0.135;
+    // upper arm: 0.048 at the shoulder, 0.045 at the elbow
+    const upper = tapered(0.05, 0.043, 0.255, skinMat, 14);
+    upper.position.y = -0.02;
     shoulder.add(upper);
+
+    // bicep swelling, kept inside the silhouette
+    const bicep = mesh(new THREE.SphereGeometry(0.045, 14, 12), skinMat);
+    bicep.scale.set(0.95, 1.5, 1);
+    bicep.position.set(0, -0.13, 0.008);
+    shoulder.add(bicep);
 
     const elbow = new THREE.Group();
     elbow.position.y = -0.275;
     shoulder.add(elbow);
 
-    const elbowCap = mesh(new THREE.SphereGeometry(0.049, 14, 10), skinMat);
-    elbow.add(elbowCap);
+    // elbow joint matches both limb ends exactly
+    const elbowJoint = mesh(new THREE.SphereGeometry(0.0435, 16, 12), skinMat);
+    elbowJoint.scale.set(1, 0.95, 0.98);
+    elbow.add(elbowJoint);
 
-    const fore = mesh(new THREE.CapsuleGeometry(0.041, 0.155, 6, 14), skinMat);
-    fore.position.y = -0.105;
+    const fore = tapered(0.043, 0.033, 0.225, skinMat, 14);
+    fore.position.y = -0.01;
     elbow.add(fore);
 
-    const wrist = mesh(new THREE.SphereGeometry(0.036, 12, 10), skinMat);
-    wrist.position.y = -0.2;
-    wrist.scale.set(0.9, 0.8, 0.85);
+    // forearm taper towards the wrist
+    const forearmShape = mesh(new THREE.SphereGeometry(0.037, 14, 12), skinMat);
+    forearmShape.scale.set(1, 1.5, 0.95);
+    forearmShape.position.set(0, -0.09, 0.004);
+    elbow.add(forearmShape);
+
+    const wrist = new THREE.Group();
+    wrist.position.y = -0.25;
     elbow.add(wrist);
 
-    const hand = new THREE.Group();
-    hand.position.y = -0.225;
-    elbow.add(hand);
+    const wristJoint = mesh(new THREE.SphereGeometry(0.031, 14, 10), skinShade);
+    wristJoint.scale.set(0.95, 0.85, 0.9);
+    wrist.add(wristJoint);
 
-    const palm = mesh(new THREE.SphereGeometry(0.043, 14, 12), skinMat);
-    palm.scale.set(0.85, 1.15, 0.55);
+    const hand = new THREE.Group();
+    hand.position.y = -0.035;
+    wrist.add(hand);
+
+    const palm = mesh(new THREE.SphereGeometry(0.043, 16, 12), skinMat);
+    palm.scale.set(0.92, 1.1, 0.55);
+    palm.position.y = -0.028;
     hand.add(palm);
 
+    // knuckle ridge
+    const knuckles = mesh(new THREE.SphereGeometry(0.04, 14, 10), knuckleMat);
+    knuckles.scale.set(0.95, 0.34, 0.5);
+    knuckles.position.set(0, -0.07, 0.004);
+    hand.add(knuckles);
+
     for (let f = 0; f < 4; f++) {
-      const finger = mesh(new THREE.CapsuleGeometry(0.0085, 0.032, 2, 6), skinShade);
-      finger.position.set((f - 1.5) * 0.019, -0.048, 0.004);
-      finger.rotation.x = -0.12;
+      const finger = mesh(new THREE.CapsuleGeometry(0.0085 - f * 0.0006, 0.036, 2, 5), skinMat);
+      finger.position.set((f - 1.5) * 0.0195, -0.098 + Math.abs(f - 1.5) * 0.004, 0.002);
+      finger.rotation.x = -0.14 - Math.abs(f - 1.5) * 0.02;
       hand.add(finger);
+
+      const tip = mesh(new THREE.SphereGeometry(0.0088 - f * 0.0006, 6, 5), knuckleMat);
+      tip.position.set((f - 1.5) * 0.0195, -0.118 + Math.abs(f - 1.5) * 0.004, 0.008);
+      hand.add(tip);
     }
 
-    const thumb = mesh(new THREE.CapsuleGeometry(0.011, 0.028, 2, 6), skinShade);
-    thumb.position.set(side * -0.036, -0.02, 0.012);
-    thumb.rotation.z = side * 0.7;
+    const thumb = mesh(new THREE.CapsuleGeometry(0.011, 0.032, 3, 7), skinMat);
+    thumb.position.set(side * -0.036, -0.045, 0.016);
+    thumb.rotation.set(0.2, 0, side * 0.85);
     hand.add(thumb);
 
     if (side > 0) {
-      const band = mesh(new THREE.TorusGeometry(0.042, 0.0075, 5, 16), cordMat);
+      const band = mesh(new THREE.TorusGeometry(0.034, 0.0065, 4, 16), cordMat);
       band.rotation.x = Math.PI / 2;
-      band.position.y = -0.195;
-      band.scale.set(1, 0.95, 1);
-      elbow.add(band);
+      band.position.y = -0.012;
+      wrist.add(band);
     }
 
-    arms.push({ shoulder, elbow, side });
-    shoulder.rotation.z = side * 0.08;
+    const restZ = side * 0.115;
+    shoulder.rotation.z = restZ;
+    arms.push({ shoulder, elbow, side, restZ });
   }
 
-  /* ------------------------------------------------------------------ legs */
+  /* ----------------------------------------------------------------- legs */
+
   interface Leg {
     hip: THREE.Group;
     knee: THREE.Group;
@@ -396,117 +550,169 @@ export function buildCharacter(): CharacterRig {
 
   for (const side of [-1, 1]) {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.088, -0.045, 0);
+    hip.position.set(side * 0.092, -0.02, 0);
     hips.add(hip);
 
-    const thighMesh = mesh(new THREE.CapsuleGeometry(0.079, THIGH - 0.16, 6, 14), skinMat);
-    thighMesh.position.y = -THIGH / 2;
+    // thigh: 0.078 at the hip, 0.062 at the knee
+    const thighMesh = tapered(0.078, 0.06, THIGH - 0.02, skinMat, 16);
+    thighMesh.position.y = -0.01;
     hip.add(thighMesh);
 
-    // board-short leg follows the thigh
-    const shortLeg = mesh(new THREE.CapsuleGeometry(0.099, 0.11, 6, 16), shortMat);
-    shortLeg.position.y = -0.115;
-    shortLeg.scale.set(1.03, 1, 0.92);
+    // quad shape on the front
+    const quad = mesh(new THREE.SphereGeometry(0.062, 14, 12), skinMat);
+    quad.scale.set(0.98, 1.7, 0.92);
+    quad.position.set(0, -0.2, 0.012);
+    hip.add(quad);
+
+    // board-short leg
+    const shortLeg = mesh(new THREE.CapsuleGeometry(0.1, 0.145, 6, 18), shortMat);
+    shortLeg.position.y = -0.128;
+    shortLeg.scale.set(1.02, 1, 0.9);
     hip.add(shortLeg);
 
-    const cuff = mesh(new THREE.TorusGeometry(0.097, 0.008, 5, 18), shortDark);
+    const cuff = mesh(new THREE.TorusGeometry(0.094, 0.0085, 5, 20), shortDark);
     cuff.rotation.x = Math.PI / 2;
-    cuff.position.y = -0.175;
-    cuff.scale.set(1.03, 0.92, 1);
+    cuff.position.y = -0.208;
+    cuff.scale.set(1.02, 0.9, 1);
     hip.add(cuff);
 
     const knee = new THREE.Group();
     knee.position.y = -THIGH;
     hip.add(knee);
 
-    const kneeCap = mesh(new THREE.SphereGeometry(0.064, 16, 12), skinMat);
-    kneeCap.scale.set(1, 1, 0.88);
-    knee.add(kneeCap);
+    const kneeJoint = mesh(new THREE.SphereGeometry(0.061, 18, 14), skinMat);
+    kneeJoint.scale.set(1, 1.05, 0.9);
+    knee.add(kneeJoint);
 
-    const shin = mesh(new THREE.CapsuleGeometry(0.057, SHIN - 0.15, 6, 14), skinMat);
-    shin.position.y = -SHIN / 2;
-    shin.scale.set(1, 1, 0.92);
+    const shin = tapered(0.058, 0.036, SHIN - 0.02, skinMat, 16);
+    shin.position.y = -0.01;
     knee.add(shin);
 
-    const calf = mesh(new THREE.SphereGeometry(0.062, 14, 10), skinMat);
-    calf.scale.set(0.95, 1.35, 0.9);
-    calf.position.set(0, -0.115, -0.012);
+    // calf
+    const calf = mesh(new THREE.SphereGeometry(0.058, 14, 12), skinMat);
+    calf.scale.set(0.95, 1.7, 0.9);
+    calf.position.set(0, -0.13, -0.014);
     knee.add(calf);
+
+    const shinBone = mesh(new THREE.SphereGeometry(0.034, 12, 10), skinShade);
+    shinBone.scale.set(0.7, 2.1, 0.55);
+    shinBone.position.set(0, -0.16, 0.032);
+    knee.add(shinBone);
 
     const ankle = new THREE.Group();
     ankle.position.y = -SHIN;
     knee.add(ankle);
 
-    const ankleMesh = mesh(new THREE.SphereGeometry(0.037, 12, 10), skinShade);
-    ankleMesh.scale.set(0.95, 0.9, 0.95);
-    ankle.add(ankleMesh);
+    const ankleJoint = mesh(new THREE.SphereGeometry(0.0365, 14, 12), skinShade);
+    ankleJoint.scale.set(0.95, 0.9, 0.95);
+    ankle.add(ankleJoint);
 
     const foot = new THREE.Group();
     ankle.add(foot);
 
-    const sole = mesh(new THREE.CapsuleGeometry(0.05, 0.115, 5, 12), skinShade);
-    sole.rotation.x = Math.PI / 2;
-    sole.position.set(0, -0.048, 0.055);
-    sole.scale.set(1.18, 1, 0.62);
-    foot.add(sole);
+    // heel
+    const heel = mesh(new THREE.SphereGeometry(0.042, 14, 12), skinShade);
+    heel.scale.set(1, 0.95, 1.05);
+    heel.position.set(0, -0.038, -0.038);
+    foot.add(heel);
 
-    // toes
-    for (let t = 0; t < 4; t++) {
-      const toe = mesh(new THREE.SphereGeometry(0.0145 - t * 0.0015, 8, 6), nailMat);
-      toe.scale.set(1, 0.8, 1.1);
-      toe.position.set((t - 1.5) * 0.023, -0.045, 0.132);
+    // arch and top of the foot
+    const arch = mesh(new THREE.CapsuleGeometry(0.036, 0.075, 4, 12), skinMat);
+    arch.rotation.x = Math.PI / 2;
+    arch.position.set(0, -0.052, 0.018);
+    arch.scale.set(1.18, 1, 0.78);
+    foot.add(arch);
+
+    const instep = mesh(new THREE.SphereGeometry(0.04, 14, 12), skinMat);
+    instep.scale.set(1.05, 0.7, 1.15);
+    instep.position.set(0, -0.032, 0.025);
+    foot.add(instep);
+
+    // ball of the foot
+    const ball = mesh(new THREE.SphereGeometry(0.041, 14, 12), skinShade);
+    ball.scale.set(1.2, 0.66, 1.02);
+    ball.position.set(0, -0.058, 0.098);
+    foot.add(ball);
+
+    // five toes, biggest on the inside
+    for (let t = 0; t < 5; t++) {
+      const s = 1 - t * 0.13;
+      const toe = mesh(new THREE.SphereGeometry(0.0135 * s, 8, 6), skinMat);
+      toe.scale.set(1, 0.82, 1.35);
+      toe.position.set((t - 1.8) * 0.0175, -0.062, 0.135 + (4 - t) * 0.002);
       foot.add(toe);
+
+      const nail = mesh(new THREE.SphereGeometry(0.0072 * s, 6, 4), nailMat);
+      nail.scale.set(1.1, 0.35, 1.0);
+      nail.position.set((t - 1.8) * 0.0175, -0.054, 0.147 + (4 - t) * 0.002);
+      foot.add(nail);
     }
 
     if (side < 0) {
-      const anklet = mesh(new THREE.TorusGeometry(0.058, 0.006, 4, 16), cordMat);
+      const anklet = mesh(new THREE.TorusGeometry(0.038, 0.0055, 4, 16), cordMat);
       anklet.rotation.x = Math.PI / 2;
-      anklet.position.y = 0.012;
+      anklet.position.y = 0.004;
       ankle.add(anklet);
     }
 
     legs.push({ hip, knee, ankle, side });
   }
 
-  /* ---------------------------------------------------------------- shorts */
+  /* --------------------------------------------------------------- shorts */
+
   const shortsProfile = [
-    new THREE.Vector2(0.148, 0.0),
-    new THREE.Vector2(0.166, -0.04),
-    new THREE.Vector2(0.183, -0.085),
-    new THREE.Vector2(0.188, -0.125),
-    new THREE.Vector2(0.178, -0.16),
+    new THREE.Vector2(0.142, 0.0),
+    new THREE.Vector2(0.163, -0.035),
+    new THREE.Vector2(0.181, -0.08),
+    new THREE.Vector2(0.186, -0.13),
+    new THREE.Vector2(0.176, -0.175),
   ];
-  const shortsGeo = new THREE.LatheGeometry(shortsProfile, 26);
-  const shortsMesh = mesh(shortsGeo, shortMat);
-  shortsMesh.position.y = 0.075;
-  shortsMesh.scale.set(1, 1, 0.8);
+  const shortsMesh = mesh(new THREE.LatheGeometry(shortsProfile, 28), shortMat);
+  shortsMesh.position.y = 0.078;
+  shortsMesh.scale.set(1, 1, 0.82);
   hips.add(shortsMesh);
 
-  const waistband = mesh(new THREE.TorusGeometry(0.15, 0.012, 5, 28), shortDark);
+  const waistband = mesh(new THREE.TorusGeometry(0.145, 0.013, 5, 30), shortDark);
   waistband.rotation.x = Math.PI / 2;
-  waistband.position.y = 0.075;
-  waistband.scale.set(1, 0.8, 1);
+  waistband.position.y = 0.078;
+  waistband.scale.set(1, 0.82, 1);
   hips.add(waistband);
 
-  // drawstring
+  // drawstring with a small knot and two hanging ends
+  const knot = mesh(new THREE.SphereGeometry(0.011, 8, 6), cordMat);
+  knot.position.set(0.012, 0.058, 0.126);
+  hips.add(knot);
   for (const side of [-1, 1]) {
-    const string = mesh(new THREE.CylinderGeometry(0.005, 0.004, 0.08, 5), cordMat);
-    string.position.set(side * 0.022, 0.02, 0.128);
-    string.rotation.z = side * 0.28;
+    const string = mesh(new THREE.CylinderGeometry(0.0042, 0.0034, 0.085, 5), cordMat);
+    string.position.set(side * 0.02, 0.014, 0.128);
+    string.rotation.z = side * 0.24;
     hips.add(string);
   }
 
-  // side stripe + back pocket
+  // side stripe and back pocket
   for (const side of [-1, 1]) {
-    const stripe = mesh(new THREE.BoxGeometry(0.008, 0.15, 0.035), cordMat);
-    stripe.position.set(side * 0.182, -0.02, 0.02);
+    const stripe = mesh(new THREE.BoxGeometry(0.007, 0.145, 0.03), cordMat);
+    stripe.position.set(side * 0.178, -0.025, 0.018);
+    hr(stripe, 0.02);
     hips.add(stripe);
   }
-  const pocket = mesh(new THREE.BoxGeometry(0.085, 0.06, 0.006), shortDark);
-  pocket.position.set(0.055, -0.02, -0.148);
+  const pocket = mesh(new THREE.BoxGeometry(0.08, 0.055, 0.006), shortDark);
+  pocket.position.set(0.052, -0.018, -0.142);
+  pocket.rotation.x = 0.1;
   hips.add(pocket);
 
-  /* --------------------------------------------------------------- shadows */
+  // fly seam
+  const fly = mesh(new THREE.BoxGeometry(0.004, 0.09, 0.006), shortDark);
+  fly.position.set(0, 0.01, 0.146);
+  hips.add(fly);
+
+  /* ------------------------------------------------------------ merge rig */
+  // Collapse each rigid segment into one mesh per material. The joint hierarchy is
+  // untouched, but the character drops from ~200 draw calls to roughly 30.
+  mergeRecursive(body);
+
+  /* -------------------------------------------------------------- shadows */
+
   root.traverse((o) => {
     if (o instanceof THREE.Mesh) {
       o.castShadow = true;
@@ -514,14 +720,13 @@ export function buildCharacter(): CharacterRig {
     }
   });
 
-  // soft contact shadow
   const blobTex = makeBlob();
   const blob = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.1, 0.95),
+    new THREE.PlaneGeometry(1.05, 0.92),
     new THREE.MeshBasicMaterial({
       map: blobTex,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.36,
       depthWrite: false,
       color: 0x2a1d12,
       toneMapped: false,
@@ -532,57 +737,52 @@ export function buildCharacter(): CharacterRig {
   blob.renderOrder = 3;
   root.add(blob);
 
-  /* ------------------------------------------------------------- animation */
+  /* ------------------------------------------------------------ animation */
+
   let phase = 0;
-  let idleTime = Math.random() * 10;
+  let idle = Math.random() * 10;
   let lean = 0;
   let squash = 0;
   let wasGrounded = true;
   let wadeBlend = 0;
 
   const damp = THREE.MathUtils.damp;
-  const smoothstep = (a: number, b: number, x: number) => {
-    const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-6)));
+  const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const smooth = (a: number, b: number, x: number) => {
+    const t = clamp01((x - a) / (b - a || 1e-6));
     return t * t * (3 - 2 * t);
   };
 
-  const updateLeg = (
-    leg: Leg,
-    cyc: number,
-    amplitude: number,
-    run: number,
-    move: number,
-    dt: number,
-  ) => {
+  const stride = (leg: Leg, cyc: number, amp: number, run: number, move: number, dt: number) => {
     let hipAngle: number;
     let kneeAngle: number;
     let ankleAngle: number;
 
-    if (cyc < 0.52) {
-      // stance: heel strike -> flat -> toe off
-      const u = cyc / 0.52;
-      const s = u * u * (3 - 2 * u);
-      hipAngle = -amplitude + 2 * amplitude * s;
-      kneeAngle = 0.05 + 0.15 * Math.sin(u * Math.PI) + run * 0.12;
-      const roll = -0.16 * (1 - smoothstep(0, 0.3, u)) + 0.42 * smoothstep(0.55, 1, u);
-      ankleAngle = -(hipAngle + kneeAngle) * 0.85 + roll;
+    if (cyc < 0.54) {
+      // stance — the foot is on the ground: hip sweeps back at a constant rate
+      const u = cyc / 0.54;
+      hipAngle = amp - 2 * amp * u;
+      kneeAngle = 0.06 + 0.28 * Math.sin(u * Math.PI) * (0.5 + run * 0.7);
+      const heel = -0.28 * (1 - smooth(0, 0.34, u));
+      const toe = 0.5 * smooth(0.58, 1, u);
+      ankleAngle = -(hipAngle + kneeAngle) * 0.9 + heel + toe;
     } else {
-      // swing: knee lifts, foot hangs, leg returns forward
-      const u = (cyc - 0.52) / 0.48;
+      // swing — knee lifts, foot hangs, leg reaches forward again
+      const u = (cyc - 0.54) / 0.46;
       const s = u * u * u * (u * (u * 6 - 15) + 10);
-      hipAngle = amplitude - 2 * amplitude * s - run * 0.08;
-      kneeAngle = Math.sin(u * Math.PI) * (0.52 + run * 0.9) + 0.06;
-      ankleAngle = 0.28 * (1 - u) - 0.14 * Math.sin(u * Math.PI) + kneeAngle * 0.22;
+      hipAngle = -amp + 2 * amp * s + run * 0.06;
+      kneeAngle = Math.sin(u * Math.PI) * (0.62 + run * 1.0) + 0.05;
+      ankleAngle = 0.24 * (1 - u) - 0.16 * Math.sin(u * Math.PI) + kneeAngle * 0.18;
     }
 
     hipAngle *= move;
     kneeAngle *= move;
     ankleAngle *= move;
 
-    leg.hip.rotation.x = damp(leg.hip.rotation.x, hipAngle, 18, dt);
-    leg.knee.rotation.x = damp(leg.knee.rotation.x, kneeAngle, 20, dt);
-    leg.ankle.rotation.x = damp(leg.ankle.rotation.x, ankleAngle, 16, dt);
-    leg.hip.rotation.z = damp(leg.hip.rotation.z, leg.side * 0.018 + 0.012 * move, 8, dt);
+    leg.hip.rotation.x = damp(leg.hip.rotation.x, hipAngle, 22, dt);
+    leg.knee.rotation.x = damp(leg.knee.rotation.x, kneeAngle, 24, dt);
+    leg.ankle.rotation.x = damp(leg.ankle.rotation.x, ankleAngle, 20, dt);
+    leg.hip.rotation.z = damp(leg.hip.rotation.z, leg.side * 0.014, 8, dt);
   };
 
   const rig: CharacterRig = {
@@ -590,102 +790,85 @@ export function buildCharacter(): CharacterRig {
     head,
     update(dt: number, s: AnimState) {
       const step = Math.min(dt, 0.05);
-      idleTime += step;
+      idle += step;
 
       const speed = Math.max(0, s.speed);
-      const run = Math.min(1, Math.max(0, (speed - 2.5) / 3.1));
-      const move = Math.min(1, speed / 1.5);
-      wadeBlend = damp(wadeBlend, Math.min(1, Math.max(0, s.wade)), 5, step);
+      const run = clamp01((speed - 2.5) / 3.1);
+      const move = clamp01(speed / 1.5);
+      wadeBlend = damp(wadeBlend, clamp01(s.wade), 6, step);
 
-      const freq = 1.85 + speed * 1.02;
-      if (move > 0.02) phase += step * freq * (1 - wadeBlend * 0.3);
+      const cadence = 1.8 + speed * 1.0;
+      if (move > 0.02) phase += step * cadence * (1 - wadeBlend * 0.28);
       else phase += step * 0.3;
 
-      const amplitude = 0.4 * move + 0.3 * run;
+      const amp = 0.4 * move + 0.3 * run;
 
-      // ---- legs
       for (const leg of legs) {
         const offset = leg.side < 0 ? 0 : 0.5;
         const cyc = (((phase / (Math.PI * 2) + offset) % 1) + 1) % 1;
-        updateLeg(leg, cyc, amplitude, run, move, step);
+        stride(leg, cyc, amp, run, move, step);
       }
 
-      // ---- arms counter-swing
+      // arms counter-swing, held slightly away from the ribs
       for (const arm of arms) {
         const legPhase = phase + (arm.side < 0 ? 0 : Math.PI);
         const swing = Math.cos(legPhase);
-        const armTarget = s.grounded
-          ? swing * amplitude * 0.95 * move
-          : -0.55 - run * 0.2;
+        const armTarget = s.grounded ? swing * amp * 0.9 * move : -0.6 - run * 0.15;
         const elbowTarget = s.grounded
-          ? -(0.16 + run * 0.85 + Math.max(0, swing) * 0.42) * move - 0.04
-          : -0.95;
+          ? -(0.14 + run * 0.8 + Math.max(0, -swing) * 0.45) * move - 0.06
+          : -1.05;
 
-        arm.shoulder.rotation.x = damp(arm.shoulder.rotation.x, armTarget, 13, step);
+        arm.shoulder.rotation.x = damp(arm.shoulder.rotation.x, armTarget, 14, step);
         arm.shoulder.rotation.z = damp(
           arm.shoulder.rotation.z,
-          arm.side * (0.09 + move * 0.03 + wadeBlend * 0.22),
-          8,
+          arm.side * (0.105 + move * 0.02 + wadeBlend * 0.2),
+          9,
           step,
         );
-        arm.elbow.rotation.x = damp(arm.elbow.rotation.x, elbowTarget, 11, step);
+        arm.elbow.rotation.x = damp(arm.elbow.rotation.x, elbowTarget, 12, step);
       }
 
-      // ---- landing squash
-      if (!wasGrounded && s.grounded) squash = Math.min(0.085, Math.abs(s.verticalVel) * 0.012);
+      if (!wasGrounded && s.grounded) squash = Math.min(0.075, Math.abs(s.verticalVel) * 0.011);
       wasGrounded = s.grounded;
-      squash = damp(squash, 0, 8, step);
+      squash = damp(squash, 0, 9, step);
 
-      // ---- spine
-      const targetLean =
-        (s.grounded ? 0.03 * move + 0.17 * run : -0.05) + wadeBlend * 0.06;
+      // spine
+      const targetLean = (s.grounded ? 0.025 * move + 0.16 * run : -0.04) + wadeBlend * 0.05;
       lean = damp(lean, targetLean, 6, step);
       torso.rotation.x = lean;
 
-      const sway = Math.sin(phase) * 0.1 * move;
-      torso.rotation.y = damp(torso.rotation.y, sway, 10, step);
-      torso.rotation.z = damp(torso.rotation.z, -s.turnRate * 0.05, 6, step);
+      const sway = Math.sin(phase) * 0.085 * move;
+      torso.rotation.y = damp(torso.rotation.y, sway, 11, step);
+      torso.rotation.z = damp(torso.rotation.z, -s.turnRate * 0.045, 6, step);
 
-      hips.rotation.y = damp(hips.rotation.y, -sway * 0.7, 10, step);
+      hips.rotation.y = damp(hips.rotation.y, -sway * 0.8, 11, step);
       hips.rotation.z = damp(
         hips.rotation.z,
-        Math.sin(idleTime * 0.45) * 0.018 * (1 - move) + Math.sin(phase) * 0.03 * move,
+        Math.sin(idle * 0.42) * 0.014 * (1 - move) + Math.sin(phase) * 0.026 * move,
         8,
         step,
       );
 
-      // ---- head stabilisation
+      // head stays level and glances around when idle
       head.rotation.x = damp(head.rotation.x, -lean * 0.8, 6, step);
       head.rotation.y = damp(
         head.rotation.y,
-        s.turnRate * 0.22 + Math.sin(idleTime * 0.28) * 0.1 * (1 - move),
+        s.turnRate * 0.2 + Math.sin(idle * 0.27) * 0.09 * (1 - move),
         4,
         step,
       );
-      head.rotation.z = damp(head.rotation.z, s.turnRate * 0.05, 4, step);
+      head.rotation.z = damp(head.rotation.z, s.turnRate * 0.04, 4, step);
 
-      // ---- bounce, breathing, buoyancy
       const stepBob = s.grounded
-        ? Math.abs(Math.sin(phase * 2)) * (0.016 + run * 0.032) * move
+        ? Math.abs(Math.sin(phase * 2)) * (0.014 + run * 0.03) * move
         : 0;
-      const breathe = Math.sin(idleTime * 1.45) * 0.005 * (1 - move);
+      const breathe = Math.sin(idle * 1.4) * 0.0045 * (1 - move);
       hips.position.y = HIP_Y + stepBob + breathe - squash;
 
-      const chestScale = 1 + breathe * 1.6;
-      collar.scale.set(1.25 * chestScale, 0.55, 0.55 * chestScale);
+      body.position.y = wadeBlend * 0.09;
 
-      body.position.y = wadeBlend * 0.1;
-
-      // arms float a little in the water
-      if (wadeBlend > 0.01) {
-        for (const arm of arms) {
-          arm.shoulder.rotation.z += arm.side * wadeBlend * 0.12;
-        }
-      }
-
-      // shadow blob tracks the ground under the feet, and fades when airborne
-      const airborne = s.grounded ? 1 : Math.max(0.3, 1 - Math.abs(s.verticalVel) * 0.12);
-      (blob.material as THREE.MeshBasicMaterial).opacity = 0.34 * airborne;
+      const airborne = s.grounded ? 1 : Math.max(0.32, 1 - Math.abs(s.verticalVel) * 0.11);
+      (blob.material as THREE.MeshBasicMaterial).opacity = 0.33 * airborne;
     },
     setVisible(v: boolean) {
       root.visible = v;
@@ -704,6 +887,7 @@ export function buildCharacter(): CharacterRig {
         skinMat,
         skinShade,
         skinDeep,
+        knuckleMat,
         hairMat,
         hairLight,
         shirtMat,
@@ -712,16 +896,17 @@ export function buildCharacter(): CharacterRig {
         shortDark,
         cordMat,
         shellMat,
+        eyeWhiteMat,
         eyeMat,
         nailMat,
+        flowerMat,
+        flowerCentre,
       ]) {
         m.dispose();
       }
     },
   };
 
-  // put the feet on the ground when the rig is stood up
-  root.position.y = 0;
   rig.update(0, {
     speed: 0,
     grounded: true,
@@ -734,8 +919,83 @@ export function buildCharacter(): CharacterRig {
   return rig;
 }
 
-function mesh(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh {
-  return new THREE.Mesh(geo, mat);
+/* ---------------------------------------------------------------- helpers */
+
+/** Recurse into groups, then merge a group's direct mesh children per material. */
+function mergeRecursive(node: THREE.Object3D): void {
+  for (const child of [...node.children]) {
+    if (child instanceof THREE.Group) mergeRecursive(child);
+  }
+
+  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const consumed: THREE.Mesh[] = [];
+
+  for (const child of node.children) {
+    if (!(child instanceof THREE.Mesh)) continue;
+    const material = child.material as THREE.Material;
+    child.updateMatrix();
+    const geo = child.geometry.clone();
+    geo.applyMatrix4(child.matrix);
+    const list = buckets.get(material);
+    if (list) list.push(geo);
+    else buckets.set(material, [geo]);
+    consumed.push(child);
+  }
+
+  if (consumed.length < 2) return;
+
+  for (const child of consumed) node.remove(child);
+
+  for (const [material, geometries] of buckets) {
+    const merged = mergeGeometries(geometries, false);
+    if (merged) node.add(new THREE.Mesh(merged, material));
+    for (const g of geometries) g.dispose();
+  }
+}
+
+function mat(color: number, roughness: number, env: number): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness,
+    metalness: 0,
+    envMapIntensity: env,
+  });
+}
+
+function mesh(geo: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh {
+  return new THREE.Mesh(geo, material);
+}
+
+/** A tapered limb hanging down -Y, with rounded caps at both joints. */
+function tapered(
+  rTop: number,
+  rBottom: number,
+  length: number,
+  material: THREE.Material,
+  radial: number,
+): THREE.Group {
+  const group = new THREE.Group();
+
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(rTop, rBottom, length, radial, 1, true),
+    material,
+  );
+  shaft.position.y = -length / 2;
+  group.add(shaft);
+
+  const top = new THREE.Mesh(new THREE.SphereGeometry(rTop, radial, 10), material);
+  group.add(top);
+
+  const bottom = new THREE.Mesh(new THREE.SphereGeometry(rBottom, radial, 10), material);
+  bottom.position.y = -length;
+  group.add(bottom);
+
+  return group;
+}
+
+/** Tiny quaternion helper so stripe boxes sit flush against a curved hip. */
+function hr(object: THREE.Object3D, angle: number): void {
+  object.rotation.y = angle;
 }
 
 function makeBlob(): THREE.Texture {

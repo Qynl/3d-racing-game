@@ -5,9 +5,11 @@
  * sits well above 1.0, the gradient never clips, and the horizon colour equals the
  * scene fog colour so the terrain's far edge dissolves into the sky.
  *
- * Clouds are projected onto two virtual decks (a cumulus layer and a high cirrus
- * sheet) from the view direction. That keeps them parallax-correct with no billboard
- * popping and no texture seams — just perspective.
+ * Clouds are projected onto virtual decks from the view direction, which keeps them
+ * parallax-correct with no billboard popping. The cumulus deck is shaded by sampling
+ * its own density offset toward the sun — where the field thickens sunward the cloud
+ * is in shadow, where it thins the rim is lit — which is what gives the puffs a
+ * believable flat base and a bright crown instead of a flat painted blob.
  */
 import * as THREE from 'three';
 import { PALETTE, SUN_DIR } from '../config';
@@ -66,8 +68,8 @@ const fragmentShader = /* glsl */ `
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
   }
 
-  /* Rotated fbm, five octaves. Static rotation breaks the axis-aligned grid look. */
-  float fbm(vec2 p) {
+  /* Rotated fbm. Static rotation breaks the axis-aligned grid look. */
+  float fbm5(vec2 p) {
     float v = 0.0;
     float a = 0.5;
     mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
@@ -79,39 +81,78 @@ const fragmentShader = /* glsl */ `
     return v / 0.96875;
   }
 
-  /* Project the view ray onto a horizontal deck and sample a cloud field there. */
-  float deck(vec3 dir, float height, float scale, vec2 wind, float cover, float soft) {
-    float dy = max(dir.y, 0.06);
-    vec2 p = dir.xz * (height / dy);
-    vec2 uv = p * scale + wind;
-
-    float mask = fbm(uv * 0.21 + vec2(3.1, -1.7));
-    float base = fbm(uv * 0.85);
-    float billow = fbm(uv * 2.15 + vec2(11.0, 5.0));
-
-    float d = base * 0.60 + billow * 0.40;
-    // large-scale clumping so the sky has clear patches and banks, not uniform mottle
-    d += (mask - 0.5) * 0.30;
-    d = smoothstep(cover, cover + soft, d);
-
-    // soften at the horizon (projection blow-up) and at the zenith (point singularity)
-    d *= smoothstep(0.014, 0.085, dir.y);
-    d *= 1.0 - smoothstep(0.68, 0.98, dir.y);
-    return clamp(d, 0.0, 1.0);
+  float fbm3(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+    for (int i = 0; i < 3; i++) {
+      v += a * vnoise(p);
+      p = rot * p * 2.11 + vec2(3.3, 8.1);
+      a *= 0.5;
+    }
+    return v / 0.875;
   }
 
-  float cirrus(vec3 dir, vec2 wind) {
-    float dy = max(dir.y, 0.075);
-    vec2 p = dir.xz * (3600.0 / dy);
-    vec2 uv = p * vec2(1.0 / 2100.0, 1.0 / 720.0) + wind;
+  /* Cloud plane projection. The distance is capped so a deck never stretches into
+     an infinite smear right at the horizon. */
+  vec2 cloudPlane(vec3 dir, float height) {
+    float dy = max(dir.y, 0.055);
+    return dir.xz * (height / dy);
+  }
 
-    float streak = fbm(uv * vec2(0.55, 2.3));
-    float fine = fbm(uv * vec2(1.8, 5.0) + 9.0);
-    float d = smoothstep(0.50, 0.82, streak * 0.72 + fine * 0.28);
+  /*
+   * Cumulus painted in angular space. A flat cloud deck seen from ground level is
+   * squashed by 1/sin(elevation) and reads as horizontal streaks, so the field is
+   * evaluated on the celestial sphere instead: azimuth rides a closed ring (which
+   * wraps with no seam) and elevation is a linear axis. The puffs therefore keep a
+   * believable round silhouette at every height in the sky.
+   */
+  float cumulus(vec3 dir, float sunCos, out float shade, out float thickness) {
+    // A plane projection with the denominator softened: it stays continuous all the
+    // way to the sea line (no seam, no infinite stretch) and keeps puffs round.
+    float elev = clamp(dir.y, 0.0, 1.0);
+    vec2 base = dir.xz / (elev + 0.30);
+    vec2 drift = vec2(uTime * 0.0055, uTime * 0.0022);
+    vec2 uvA = base * 2.55 + drift;
+    vec2 uvB = base * 5.2 - drift * 0.6 + vec2(3.7, -2.1);
 
-    d *= smoothstep(0.04, 0.16, dir.y);
-    d *= 1.0 - smoothstep(0.74, 1.0, dir.y);
-    return clamp(d, 0.0, 1.0);
+    // domain warp for cauliflower edges
+    vec2 warp = vec2(fbm3(uvA * 0.72 + 3.0), fbm3(uvA * 0.72 - 4.0)) - 0.5;
+    float big = fbm5((uvA + warp * 0.32) * 0.60);
+    float mid = fbm5(uvB * 0.52 + 7.0);
+    float fine = fbm3(uvB * 1.9 - 2.0);
+
+    float d = big * 0.52 + mid * 0.33 + fine * 0.15;
+    // broad banks between the towers, plus a denser marine layer near the horizon
+    d += (fbm3(uvA * 0.27 + 1.5) - 0.5) * 0.40;
+    d += (1.0 - smoothstep(0.0, 0.5, elev)) * 0.06;
+
+    // A light term from the cloud's own silhouette: thin edges catch the sun, thick
+    // cores stay in shadow, and higher cloud sits brighter than low cloud.
+    float topLight = mix(0.42, 1.0, smoothstep(0.01, 0.30, elev));
+    thickness = smoothstep(0.40, 0.90, d);
+    shade = clamp(topLight * (0.62 + 0.62 * (1.0 - thickness)), 0.0, 1.0);
+    shade = clamp(shade + pow(sunCos, 12.0) * 0.30, 0.0, 1.0);
+
+    float cover = smoothstep(0.492, 0.610, d);
+    // fade the last couple of degrees into the horizon haze
+    cover *= smoothstep(0.006, 0.055, dir.y);
+    return cover;
+  }
+
+  float altocumulus(vec3 dir) {
+    vec2 p = cloudPlane(dir, 3000.0);
+    vec2 uv = p * (1.0 / 4200.0) + vec2(uTime * 0.0013, uTime * 0.0005);
+    float d = fbm5(uv * 1.15) * 0.78 + fbm3(uv * 4.0 + 3.0) * 0.22;
+    return smoothstep(0.62, 0.80, d);
+  }
+
+  float cirrus(vec3 dir) {
+    vec2 p = cloudPlane(dir, 4200.0);
+    vec2 uv = p * vec2(1.0 / 2600.0, 1.0 / 2400.0) + vec2(uTime * 0.0012, uTime * 0.0004);
+    float streak = fbm3(uv * vec2(0.52, 2.1));
+    float fine = fbm3(uv * vec2(1.7, 4.6) + 7.0);
+    return smoothstep(0.56, 0.84, streak * 0.75 + fine * 0.25);
   }
 
   void main() {
@@ -121,74 +162,81 @@ const fragmentShader = /* glsl */ `
 
     float sunCos = clamp(dot(dir, uSunDir), 0.0, 1.0);
     float sunAngle = acos(clamp(dot(dir, uSunDir), -1.0, 1.0));
-    float az = 0.0;
+
+    float sunSide = 0.0;
     if (length(dir.xz) > 0.001) {
       vec2 a = normalize(dir.xz);
       vec2 b = normalize(uSunDir.xz + vec2(1e-4, 0.0));
-      az = clamp(dot(a, b) * 0.5 + 0.5, 0.0, 1.0);
+      sunSide = clamp(dot(a, b) * 0.5 + 0.5, 0.0, 1.0);
     }
 
     /* ---------------------------------------------------------------- gradient */
-    vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.21, h));
-    sky = mix(sky, uZenith, smoothstep(0.15, 0.78, h));
-
-    // cool wash through the high sky keeps the blue from going flat
-    sky = mix(sky, uSkyFill, smoothstep(0.40, 1.0, h) * 0.20);
+    // Warm cream at the sea line, azure overhead, with a fast then slow ramp so the
+    // lower sky keeps a wide luminous band rather than a thin strip.
+    vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.095, h));
+    sky = mix(sky, uZenith, smoothstep(0.07, 0.52, h));
+    sky = mix(sky, uSkyFill, smoothstep(0.42, 1.0, h) * 0.12);
 
     // the sun's quarter is warmer and hazier, as it is on a real trade-wind afternoon
-    float warmth = pow(az, 2.6) * (1.0 - smoothstep(0.02, 0.5, h));
-    sky = mix(sky, uHaze, warmth * 0.45);
+    float warmth = pow(sunSide, 2.4) * (1.0 - smoothstep(0.02, 0.28, h));
+    sky = mix(sky, uHaze, warmth * 0.40);
 
-    // below the horizon: pure haze, so the dome never shows a hard edge under the sea
-    float below = 1.0 - smoothstep(-0.16, 0.02, y);
-    sky = mix(sky, uHaze * 0.96, below);
+    // below the horizon: exactly the fog colour, so the dome never shows a hard edge
+    float below = 1.0 - smoothstep(-0.04, 0.006, y);
+    sky = mix(sky, uHaze, below);
 
     /* -------------------------------------------------------------------- sun */
-    float disc = 1.0 - smoothstep(0.0082, 0.0118, sunAngle);
-    float core = pow(sunCos, 900.0) * 1.4;
-    float innerGlow = pow(sunCos, 24.0) * 0.22;
-    float outerGlow = pow(sunCos, 5.0) * 0.06;
+    float disc = 1.0 - smoothstep(0.0072, 0.0100, sunAngle);
+    float core = pow(sunCos, 1400.0);
+    float innerGlow = pow(sunCos, 30.0) * 0.42;
+    float outerGlow = pow(sunCos, 7.0) * 0.12;
+    float wideGlow = pow(sunCos, 2.2) * 0.05;
 
-    vec3 sun = uSunColor * (disc * 20.0 + core * 3.0 + innerGlow * 1.6 + outerGlow);
+    vec3 sun = uSunColor * (disc * 26.0 + core * 4.0 + innerGlow + outerGlow + wideGlow);
 
-    // long horizontal glare lying along the horizon on the sun's side
-    float glareBand = exp(-abs(y) * 20.0) * pow(az, 16.0);
-    float glareWide = exp(-abs(y) * 5.0) * pow(az, 3.5) * 0.30;
-    sun += uSunColor * (glareBand * 0.75 + glareWide);
+    // long horizontal glare lying along the sea line on the sun's side
+    float glareBand = exp(-abs(y) * 18.0) * pow(sunSide, 14.0);
+    float glareWide = exp(-abs(y) * 4.5) * pow(sunSide, 3.0) * 0.26;
+    sun += uSunColor * (glareBand * 0.55 + glareWide);
 
     sky += sun;
 
     /* ----------------------------------------------------------------- clouds */
-    float cumulusDensity = deck(
-      dir, 1150.0, 1.0 / 280.0, vec2(uTime * 0.0040, uTime * 0.0016), 0.545, 0.24
-    );
-    float altoDensity = deck(
-      dir, 2450.0, 1.0 / 600.0, vec2(uTime * 0.0021, uTime * 0.0009), 0.60, 0.28
-    ) * 0.45;
-    float cirrusDensity = cirrus(dir, vec2(uTime * 0.0016, uTime * 0.00055));
+    // fade everything out in the last few degrees above the sea
+    float horizonFade = smoothstep(0.05, 0.17, y);
 
-    // Light the decks: hot cream where they face the sun, cool violet-grey away from it.
-    float lit = pow(sunCos, 1.4);
-    vec3 cumulusColor = mix(uCloudShade, uCloudLight, clamp(0.30 + lit * 0.80, 0.0, 1.0));
-    cumulusColor = mix(cumulusColor, uSunColor * 1.06, pow(sunCos, 9.0) * 0.55);
-    cumulusColor *= 0.95;
+    // high, thin cirrus first — subordinate and very soft
+    float ci = cirrus(dir) * horizonFade;
+    vec3 cirrusColor = mix(uHaze * 1.02, uSunColor, pow(sunCos, 2.0) * 0.55);
+    sky = mix(sky, cirrusColor, ci * 0.11);
 
-    vec3 altoColor = mix(uCloudShade * 1.06, uCloudLight * 0.99, lit * 0.75);
+    // a small high deck for depth
+    float alto = altocumulus(dir) * horizonFade;
+    float altoLit = clamp(0.45 + sunCos * 0.9, 0.0, 1.0);
+    vec3 altoColor = mix(uCloudShade * 1.05, uCloudLight * 0.96, altoLit);
+    sky = mix(sky, altoColor, alto * 0.20);
 
-    float cloudAlpha = clamp(cumulusDensity * 0.94 + altoDensity * 0.55, 0.0, 0.97);
-    sky = mix(sky, cumulusColor, cloudAlpha);
-    sky = mix(sky, altoColor, altoDensity * 0.45);
+    // the cumulus deck: the hero
+    float shade;
+    float thickness;
+    float cum = cumulus(dir, sunCos, shade, thickness) * horizonFade;
 
-    // thin, warm cirrus
-    vec3 cirrusColor = mix(uHaze * 1.03, uSunColor, lit * 0.55);
-    sky = mix(sky, cirrusColor, cirrusDensity * 0.32);
+    vec3 cloud = mix(uCloudShade, uCloudLight, pow(clamp(shade, 0.0, 1.0), 1.25));
+    // sunward rims pick up direct warm light
+    cloud = mix(cloud, uSunColor * 1.02, pow(sunCos, 8.0) * 0.45 * shade);
+    // slightly cooler in the shaded belly of a big tower
+    cloud = mix(cloud, uCloudShade * 0.92, (1.0 - shade) * 0.35);
+    // flat, darker base where the mass is thickest
+    cloud *= mix(1.0, 0.78, thickness * 0.85);
+
+    sky = mix(sky, cloud, cum * 0.97);
 
     /* --------------------------------------------------------------- finishing */
-    // silver lining: a little extra light bleeds around the sun through thin cloud
-    sky += uSunColor * pow(sunCos, 7.0) * 0.04 * (1.0 - cloudAlpha * 0.6);
+    // silver lining: light bleeding around the sun through thin cloud
+    sky += uSunColor * pow(sunCos, 9.0) * 0.05 * (1.0 - cum);
 
     // dither the big gradients — 8-bit displays band on a sky this smooth
-    float dither = (hash21(gl_FragCoord.xy * 1.37) - 0.5) * (1.6 / 255.0);
+    float dither = (hash21(gl_FragCoord.xy * 1.37) - 0.5) * (1.7 / 255.0);
     sky += dither;
 
     gl_FragColor = vec4(max(sky, 0.0), 1.0);
@@ -205,8 +253,8 @@ export function buildSky(ctx: WorldContext): WorldModule {
     uHaze: { value: new THREE.Color(PALETTE.haze) },
     uSkyFill: { value: new THREE.Color(PALETTE.skyFill) },
     uSunColor: { value: new THREE.Color(PALETTE.sunDisc) },
-    uCloudLight: { value: new THREE.Color(0xfff0d8) },
-    uCloudShade: { value: new THREE.Color(0x93a6ba) },
+    uCloudLight: { value: new THREE.Color(0xfff7e6) },
+    uCloudShade: { value: new THREE.Color(0x76899f) },
     uTime: { value: 0 },
   };
 

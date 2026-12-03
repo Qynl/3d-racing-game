@@ -638,35 +638,32 @@ export function buildGardens(ctx: WorldContext): WorldModule {
   const specs: Spec[] = [
     {
       geo: buildBanana(),
-      count: 46,
-      scale: [0.62, 0.95],
+      count: 34,
+      scale: [0.42, 0.62],
       bands: [
         [-134, 134, 36, 47],
         [-134, 134, 57, 76],
-        [-120, 120, 86, 108],
       ],
       skipRoad: true,
       name: 'banana',
     },
     {
       geo: buildMonstera(),
-      count: 62,
-      scale: [0.6, 0.95],
+      count: 42,
+      scale: [0.42, 0.64],
       bands: [
         [-134, 134, 36, 46],
         [-134, 134, 58, 82],
-        [-120, 120, 88, 112],
       ],
       skipRoad: true,
       name: 'monstera',
     },
     {
       geo: buildTreeFern(),
-      count: 38,
-      scale: [0.7, 1.1],
+      count: 26,
+      scale: [0.55, 0.85],
       bands: [
         [-130, 130, 50, 78],
-        [-120, 120, 84, 116],
       ],
       skipRoad: true,
       name: 'treefern',
@@ -674,9 +671,9 @@ export function buildGardens(ctx: WorldContext): WorldModule {
     {
       geo: buildNaupaka(),
       count: 54,
-      scale: [0.7, 1.15],
+      scale: [0.62, 1.0],
       bands: [
-        [-150, 150, 96, 124],
+        [-150, 150, 100, 124],
         [-134, 134, 70, 92],
       ],
       skipRoad: false,

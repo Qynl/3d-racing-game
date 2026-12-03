@@ -24,6 +24,8 @@ import { buildForest } from './forest';
 import { buildPeople } from './people';
 import { buildStreet } from './street';
 import { buildHarbor } from './harbor';
+import { buildBeachDetail } from './beachdetail';
+import { buildTownBack } from './townback';
 
 export interface World {
   scene: THREE.Scene;
@@ -77,6 +79,8 @@ export async function createWorld(
     { label: 'gardens', build: () => buildGardens(makeCtx(11)) },
     { label: 'street', build: () => buildStreet(makeCtx(12)) },
     { label: 'harbor', build: () => buildHarbor(makeCtx(13)) },
+    { label: 'beachdetail', build: () => buildBeachDetail(makeCtx(19)) },
+    { label: 'townback', build: () => buildTownBack(makeCtx(20)) },
   ];
 
   for (let i = 0; i < steps.length; i++) {

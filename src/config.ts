@@ -41,10 +41,10 @@ export const PALETTE = {
   skyMid: 0x4aa3d6,
   skyHorizon: 0xffd9a2,
   sunDisc: 0xfff6dc,
-  sunLight: 0xffe3b4,
-  skyFill: 0x9fd0e8,
+  sunLight: 0xffd9a2,
+  skyFill: 0x86c0e0,
   bounce: 0xe8c79a,
-  haze: 0xffd9ae,
+  haze: 0xffd2a0,
 
   /* foliage */
   trunk: 0x8b6a4b,
@@ -65,9 +65,9 @@ export const PALETTE = {
 /** Golden-hour grade used by the post stack and fog. */
 export const GRADE = {
   exposure: 0.74,
-  bloomStrength: 0.18,
-  bloomThreshold: 1.25,
-  bloomRadius: 0.36,
+  bloomStrength: 0.26,
+  bloomThreshold: 1.05,
+  bloomRadius: 0.48,
   fogNear: 170,
   fogFar: 1600,
   grain: 0.022,

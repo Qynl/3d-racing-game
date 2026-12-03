@@ -264,26 +264,52 @@ function windowAt(
   shuttered = false,
 ): void {
   m.premultiply(base);
-  const w = 0.98;
-  const h = 1.18;
+  const w = 1.02;
+  const h = 1.2;
+  const reveal = 0x1e2729;
 
-  // recessed dark pane
-  b.glass.box(w, h, 0.05, 0, 0, 0.0, glassColor, 0, 0, 0, m);
-  // frame
-  b.wall.box(w + 0.18, 0.1, 0.14, 0, h / 2 + 0.05, 0.04, trim, 0, 0, 0, m);
-  b.wall.box(w + 0.18, 0.1, 0.14, 0, -h / 2 - 0.05, 0.04, trim, 0, 0, 0, m);
-  b.wall.box(0.1, h + 0.2, 0.14, -w / 2 - 0.05, 0, 0.04, trim, 0, 0, 0, m);
-  b.wall.box(0.1, h + 0.2, 0.14, w / 2 + 0.05, 0, 0.04, trim, 0, 0, 0, m);
-  // louvre slats
-  for (let i = 0; i < 6; i++) {
-    b.wall.box(w - 0.06, 0.045, 0.02, 0, -h / 2 + 0.14 + i * (h - 0.24) / 5, 0.045, trim, 0.55, 0, 0, m);
-  }
-  // sill
-  b.wall.box(w + 0.3, 0.08, 0.22, 0, -h / 2 - 0.12, 0.08, trim, 0, 0, 0, m);
+  // A real opening: the wall steps back, then glass sits inside it.
+  b.wall.box(w + 0.22, h + 0.22, 0.14, 0, 0, -0.05, reveal, 0, 0, 0, m);
+  b.wall.box(w + 0.12, h + 0.12, 0.06, 0, 0, -0.005, 0x39413c, 0, 0, 0, m);
+  b.glass.box(w, h, 0.03, 0, 0, 0.022, glassColor, 0, 0, 0, m);
+
+  // projecting frame
+  b.wall.box(w + 0.2, 0.1, 0.16, 0, h / 2 + 0.05, 0.05, trim, 0, 0, 0, m);
+  b.wall.box(w + 0.2, 0.1, 0.16, 0, -h / 2 - 0.05, 0.05, trim, 0, 0, 0, m);
+  b.wall.box(0.11, h + 0.2, 0.16, -w / 2 - 0.05, 0, 0.05, trim, 0, 0, 0, m);
+  b.wall.box(0.11, h + 0.2, 0.16, w / 2 + 0.05, 0, 0.05, trim, 0, 0, 0, m);
+
+  // mullion and centre rail
+  b.wall.box(0.045, h - 0.06, 0.06, 0, 0, 0.07, trim, 0, 0, 0, m);
+  b.wall.box(w - 0.04, 0.045, 0.06, 0, 0.06, 0.07, trim, 0, 0, 0, m);
+
+  // sill with a drip edge, and a lintel above
+  b.wall.box(w + 0.34, 0.09, 0.3, 0, -h / 2 - 0.14, 0.11, trim, 0, 0, 0, m);
+  b.wall.box(w + 0.3, 0.05, 0.06, 0, -h / 2 - 0.2, 0.24, 0x6a6052, 0, 0, 0, m);
+  b.wall.box(w + 0.32, 0.08, 0.12, 0, h / 2 + 0.1, 0.09, trim, 0, 0, 0, m);
 
   if (shuttered) {
-    b.wall.box(0.34, h + 0.12, 0.05, -w / 2 - 0.3, 0, 0.05, accent, 0, 0.14, 0, m);
-    b.wall.box(0.34, h + 0.12, 0.05, w / 2 + 0.3, 0, 0.05, accent, 0, -0.14, 0, m);
+    for (const s of [-1, 1]) {
+      const sx = s * (w / 2 + 0.31);
+      b.wall.box(0.36, h + 0.18, 0.05, sx, 0, 0.09, accent, 0, s * 0.1, 0, m);
+      for (let i = 0; i < 5; i++) {
+        b.wall.box(
+          0.3,
+          0.045,
+          0.03,
+          sx,
+          -h / 2 + 0.13 + i * (h / 5.2),
+          0.125,
+          0x2b2f2a,
+          0.5,
+          s * 0.1,
+          0,
+          m,
+        );
+      }
+      b.wall.box(0.36, 0.05, 0.06, sx, h / 2 + 0.07, 0.1, trim, 0, s * 0.1, 0, m);
+      b.wall.box(0.36, 0.05, 0.06, sx, -h / 2 - 0.07, 0.1, trim, 0, s * 0.1, 0, m);
+    }
   }
 }
 
@@ -298,19 +324,40 @@ function doorAt(
   m.premultiply(base);
   const w = civic ? 1.35 : 1.02;
   const h = civic ? 2.4 : 2.14;
-  b.wall.box(w + 0.24, h + 0.2, 0.08, 0, h / 2 + 0.04, 0.02, DARK_TRIM, 0, 0, 0, m);
-  b.wall.box(w, h, 0.07, 0, h / 2, 0.06, accent, 0, 0, 0, m);
-  b.wall.box(w + 0.22, 0.11, 0.16, 0, h + 0.13, 0.07, trim, 0, 0, 0, m);
-  b.wall.box(0.11, h + 0.2, 0.16, -w / 2 - 0.11, h / 2, 0.07, trim, 0, 0, 0, m);
-  b.wall.box(0.11, h + 0.2, 0.16, w / 2 + 0.11, h / 2, 0.07, trim, 0, 0, 0, m);
+
+  // recessed opening
+  b.wall.box(w + 0.3, h + 0.26, 0.12, 0, h / 2 + 0.02, -0.03, 0x1c2426, 0, 0, 0, m);
+  // the leaf itself, set back into the reveal
+  b.wall.box(w, h, 0.07, 0, h / 2, 0.035, accent, 0, 0, 0, m);
   // panels
-  const panel = new THREE.Color(accent).multiplyScalar(0.78).getHex();
-  for (const py of [h * 0.68, h * 0.3]) {
-    b.wall.box(w * 0.66, h * 0.24, 0.02, 0, py, 0.105, panel, 0, 0, 0, m);
+  const panel = new THREE.Color(accent).multiplyScalar(0.76).getHex();
+  for (const py of [h * 0.7, h * 0.32]) {
+    b.wall.box(w * 0.66, h * 0.24, 0.022, 0, py, 0.078, panel, 0, 0, 0, m);
+    b.wall.box(w * 0.6, 0.03, 0.026, 0, py + h * 0.13, 0.082, 0x2a2c26, 0, 0, 0, m);
   }
-  b.wall.box(0.06, 0.06, 0.1, w / 2 - 0.18, h * 0.48, 0.11, 0xc9b07a, 0, 0, 0, m);
-  // step
-  b.wall.box(w + 0.7, 0.12, 0.5, 0, 0.06, 0.3, STONE, 0, 0, 0, m);
+  // casing + head
+  b.wall.box(w + 0.24, 0.12, 0.18, 0, h + 0.14, 0.07, trim, 0, 0, 0, m);
+  b.wall.box(0.12, h + 0.24, 0.18, -w / 2 - 0.12, h / 2 + 0.02, 0.07, trim, 0, 0, 0, m);
+  b.wall.box(0.12, h + 0.24, 0.18, w / 2 + 0.12, h / 2 + 0.02, 0.07, trim, 0, 0, 0, m);
+
+  // handle, hinges and a small porch light
+  b.wall.box(0.055, 0.055, 0.11, w / 2 - 0.19, h * 0.48, 0.11, 0xc9b07a, 0, 0, 0, m);
+  for (const hy of [h * 0.22, h * 0.76]) {
+    b.wall.box(0.05, 0.12, 0.03, -w / 2 + 0.08, hy, 0.08, 0x8a7a5c, 0, 0, 0, m);
+  }
+  if (!civic) {
+    b.wall.box(0.12, 0.18, 0.1, -w / 2 - 0.34, h + 0.02, 0.09, 0x3a3a34, 0, 0, 0, m);
+    b.wall.box(0.08, 0.12, 0.06, -w / 2 - 0.34, h + 0.02, 0.14, 0xffd9a0, 0, 0, 0, m);
+  }
+
+  // screen door on some houses: a thin frame with a mid rail
+  b.wall.box(w - 0.08, h - 0.06, 0.025, 0, h / 2, 0.1, 0x4b4a40, 0, 0, 0, m);
+  b.wall.box(w - 0.04, 0.07, 0.04, 0, h - 0.1, 0.105, trim, 0, 0, 0, m);
+  b.wall.box(w - 0.04, 0.06, 0.04, 0, 0.28, 0.105, trim, 0, 0, 0, m);
+
+  // threshold and step
+  b.wall.box(w + 0.5, 0.09, 0.34, 0, 0.02, 0.24, STONE, 0, 0, 0, m);
+  b.wall.box(w + 0.7, 0.12, 0.5, 0, 0.06, 0.42, STONE, 0, 0, 0, m);
 }
 
 function gableRoof(
@@ -427,14 +474,26 @@ function veranda(
   const front = d / 2 + depth;
   const floorY = 0.16;
 
-  b.wall.box(w + 0.55, 0.16, depth + 0.2, 0, floorY, d / 2 + depth / 2, DECK, 0, 0, 0, base);
-  b.wall.box(w + 0.7, 0.1, depth + 0.35, 0, floorY - 0.09, d / 2 + depth / 2, TIMBER, 0, 0, 0, base);
+  b.wall.box(w + 0.55, 0.18, depth + 0.2, 0, floorY, d / 2 + depth / 2, DECK, 0, 0, 0, base);
+  b.wall.box(w + 0.7, 0.1, depth + 0.35, 0, floorY - 0.1, d / 2 + depth / 2, TIMBER, 0, 0, 0, base);
+  // edge board along the open side
+  b.wall.box(w + 0.6, 0.16, 0.07, 0, floorY - 0.02, front, 0x7a5c3f, 0, 0, 0, base);
 
   const posts = Math.max(3, Math.round((w + 0.4) / 2.8) + 1);
   for (let i = 0; i < posts; i++) {
     const px = -w / 2 + (i / (posts - 1)) * w;
-    b.wall.box(0.14, 2.62, 0.14, px, floorY + 1.31, front - 0.12, trim, 0, 0, 0, base);
-    b.wall.box(0.1, 0.22, 0.1, px, floorY + 0.05, front - 0.12, trim, 0, 0, 0, base);
+    // chamfered post: a core plus a turned capital and a base block
+    b.wall.box(0.13, 2.62, 0.13, px, floorY + 1.31, front - 0.12, trim, 0, 0, 0, base);
+    b.wall.box(0.1, 2.5, 0.1, px, floorY + 1.31, front - 0.12, trim, 0, Math.PI * 0.25, 0, base);
+    b.wall.box(0.21, 0.1, 0.21, px, floorY + 2.6, front - 0.12, trim, 0, 0, 0, base);
+    b.wall.box(0.18, 0.22, 0.18, px, floorY + 0.08, front - 0.12, trim, 0, 0, 0, base);
+  }
+
+  // exposed rafter tails under the veranda ceiling
+  const rafters = Math.max(3, Math.floor((w + 0.5) / 0.72));
+  for (let i = 0; i < rafters; i++) {
+    const rx = -w / 2 + (i / (rafters - 1)) * w;
+    b.wall.box(0.055, 0.1, depth + 0.24, rx, floorY + 2.62, d / 2 + depth / 2, 0x9a7852, 0, 0, 0, base);
   }
   // beam + ceiling
   b.wall.box(w + 0.5, 0.16, 0.16, 0, floorY + 2.66, front - 0.12, trim, 0, 0, 0, base);
@@ -461,9 +520,14 @@ function veranda(
     }
   }
 
-  // steps down to the street
+  // steps down to the street, with stringers
   b.wall.box(1.9, 0.12, 0.42, doorX, 0.06, front + 0.24, STONE, 0, 0, 0, base);
   b.wall.box(1.9, 0.12, 0.42, doorX, -0.06, front + 0.62, STONE, 0, 0, 0, base);
+  for (const s of [-1, 1]) {
+    b.wall.box(0.08, 0.34, 0.85, doorX + s * 0.94, -0.02, front + 0.43, TIMBER, 0, 0, 0, base);
+  }
+  b.wall.box(0.1, 0.9, 0.1, doorX - 0.95, 0.6, front + 0.02, TIMBER, 0, 0, 0, base);
+  b.wall.box(0.1, 0.9, 0.1, doorX + 0.95, 0.6, front + 0.02, TIMBER, 0, 0, 0, base);
 
   // shade cloth detail: a couple of hanging plants
   b.wall.box(0.26, 0.3, 0.26, -w / 2 + 0.34, 2.1, front - 0.5, 0xa9603f, 0, 0, 0, base);
@@ -674,4 +738,42 @@ export function emitBuilding(
     b.wall.box(0.24, 0.55, 0.24, w * 0.24, wallH + 0.9, -d * 0.18, DARK_TRIM, 0, 0, 0, base);
     b.wall.box(0.34, 0.08, 0.34, w * 0.24, wallH + 1.2, -d * 0.18, DARK_TRIM, 0, 0, 0, base);
   }
+
+  // A galvanised water tank or a pair of solar panels on some roofs
+  if (rng() < 0.34) {
+    const tx = w * -0.26;
+    const ty = wallH + 0.55;
+    const tz = -d * 0.22;
+    b.wall.box(0.86, 0.9, 0.86, tx, ty, tz, 0xa9a897, 0, 0, 0, base);
+    b.wall.box(0.92, 0.08, 0.92, tx, ty + 0.49, tz, 0x8e8d7e, 0, 0, 0, base);
+    b.wall.box(0.06, 0.9, 0.06, tx + 0.5, ty - 0.15, tz, 0x77766a, 0, 0, 0, base);
+  } else if (rng() < 0.4) {
+    b.wall.box(1.5, 0.05, 0.95, w * 0.2, wallH + 0.72, -d * 0.16, 0x2b3a4a, -0.34, 0, 0, base);
+    b.wall.box(1.44, 0.02, 0.12, w * 0.2, wallH + 0.74, -d * 0.16 + 0.2, 0x9fb4c4, -0.34, 0, 0, base);
+  }
+
+  // Shopfront: a bulkhead and a big glazed window with mullions, when there is an awning
+  if (spec.awning && !spec.veranda && !spec.civic) {
+    const sw = Math.min(w - 1.6, 3.6);
+    const sx = doorX > 0 ? -w * 0.22 : w * 0.22;
+    b.wall.box(sw, 0.62, 0.1, sx, 0.42, d / 2 + 0.03, 0x5c4e3c, 0, 0, 0, base);
+    b.glass.box(sw - 0.16, 1.62, 0.04, sx, 1.62, d / 2 + 0.06, 0x22383a, 0, 0, 0, base);
+    b.wall.box(sw, 0.1, 0.16, sx, 2.47, d / 2 + 0.07, trim, 0, 0, 0, base);
+    b.wall.box(0.09, 1.7, 0.14, sx - sw / 2, 1.62, d / 2 + 0.07, trim, 0, 0, 0, base);
+    b.wall.box(0.09, 1.7, 0.14, sx + sw / 2, 1.62, d / 2 + 0.07, trim, 0, 0, 0, base);
+    b.wall.box(0.07, 1.62, 0.08, sx, 1.62, d / 2 + 0.08, trim, 0, 0, 0, base);
+    b.wall.box(sw - 0.16, 0.06, 0.08, sx, 1.62, d / 2 + 0.08, trim, 0, 0, 0, base);
+    b.wall.box(sw, 0.09, 0.16, sx, 0.78, d / 2 + 0.08, trim, 0, 0, 0, base);
+  }
+
+  // Stone footing course: a run of irregular blocks rather than one smooth slab
+  const blocks = Math.max(4, Math.floor(w / 0.9));
+  for (let i = 0; i < blocks; i++) {
+    const bx = -w / 2 + 0.26 + (i / (blocks - 1)) * (w - 0.52);
+    const tint = new THREE.Color(STONE).multiplyScalar(0.9 + ((i * 37) % 9) * 0.022).getHex();
+    b.wall.box(0.74, 0.34, 0.1, bx, 0.4, d / 2 + 0.05, tint, 0, 0, 0, base);
+  }
+
+  // second downpipe on the opposite corner
+  b.wall.box(0.09, wallH, 0.09, -w / 2 + 0.1, wallH / 2, d / 2 + 0.08, DARK_TRIM, 0, 0, 0, base);
 }
