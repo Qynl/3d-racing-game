@@ -9,7 +9,7 @@ export const WORLD_SIZE = 760; // metres, square terrain centred on the origin
 export const SEA_LEVEL = 0;
 
 /** Warm late-afternoon sun, ~25° above the horizon, out over the bay. */
-export const SUN_DIR = new THREE.Vector3(0.52, 0.44, 0.73).normalize();
+export const SUN_DIR = new THREE.Vector3(0.42, 0.62, 0.66).normalize();
 
 export const PALETTE = {
   /* ground */
@@ -72,8 +72,8 @@ export const GRADE = {
   fogFar: 1600,
   grain: 0.022,
   vignette: 0.3,
-  saturation: 1.2,
-  contrast: 1.1,
+  saturation: 1.18,
+  contrast: 1.05,
 } as const;
 
 export type QualityName = 'low' | 'medium' | 'high';
@@ -115,16 +115,16 @@ export function pickQuality(): QualityTier {
 
   return {
     name: 'high',
-    terrainSegments: 384,
-    pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75),
+    terrainSegments: 320,
+    pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
     shadows: true,
-    shadowMapSize: 4096,
+    shadowMapSize: 2048,
     bloom: true,
-    grassClumps: 18000,
-    palms: 130,
+    grassClumps: 14000,
+    palms: 120,
     shrubs: 700,
     rocks: 180,
-    msaa: 4,
+    msaa: 2,
   };
 }
 

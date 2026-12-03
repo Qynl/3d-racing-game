@@ -46,7 +46,17 @@ try {
 
 const quality = pickQuality();
 // `?fast=1` is a preview mode for software-rendered browsers and screenshots.
-if (new URLSearchParams(location.search).has('fast') || location.href.includes('fast=1')) {
+const forceFast =
+  new URLSearchParams(location.search).has('fast') ||
+  location.href.includes('fast=1') ||
+  (() => {
+    try {
+      return localStorage.getItem('cove-fast') === '1';
+    } catch {
+      return false;
+    }
+  })();
+if (forceFast) {
   quality.name = 'medium';
   quality.terrainSegments = 256;
   quality.pixelRatio = 1;

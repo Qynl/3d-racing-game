@@ -88,7 +88,7 @@ export async function createWorld(
   }
 
   /* --------------------------------------------------------------- lighting */
-  const sun = new THREE.DirectionalLight(PALETTE.sunLight, 2.6);
+  const sun = new THREE.DirectionalLight(PALETTE.sunLight, 2.45);
   sun.castShadow = quality.shadows;
   sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
   sun.shadow.camera.near = 1;
@@ -103,14 +103,14 @@ export async function createWorld(
   sun.target.position.set(0, 0, 150);
   scene.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xbfe4f5, 0xd7a878, 0.16);
+  const hemi = new THREE.HemisphereLight(0xc8e9f7, 0xdcb184, 0.78);
   scene.add(hemi);
 
-  const ambient = new THREE.AmbientLight(0x9dc6dd, 0.02);
+  const ambient = new THREE.AmbientLight(0x9dc6dd, 0.14);
   scene.add(ambient);
 
   // A soft warm bounce off the sand, kept cheap.
-  const bounce = new THREE.DirectionalLight(0xffd9a8, 0.1);
+  const bounce = new THREE.DirectionalLight(0xffd9a8, 0.18);
   bounce.position.set(-0.4, -0.5, -0.7);
   scene.add(bounce);
 
@@ -126,7 +126,7 @@ export async function createWorld(
     const target = pmrem.fromScene(envScene, 0.04, 1, 20000);
     envTexture = target.texture;
     scene.environment = envTexture;
-    scene.environmentIntensity = 0.3;
+    scene.environmentIntensity = 0.62;
     envSky.dispose?.();
     pmrem.dispose();
   } catch {

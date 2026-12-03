@@ -147,26 +147,65 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
         }
 
         // pull the camera in when a building or a trunk would block the view
-        let pvx = desired.x - pivot.x;
-        let pvz = desired.z - pivot.z;
+        const pvx = desired.x - pivot.x;
+        const pvz = desired.z - pivot.z;
         const span = Math.hypot(pvx, pvz) || 1;
         let cover = 1;
+
         for (const c of colliders) {
-          const r = c.r + 0.35;
-          const ox = pivot.x - c.x;
-          const oz = pivot.z - c.z;
-          const b = 2 * (pvx * ox + pvz * oz);
-          const cc = ox * ox + oz * oz - r * r;
-          const disc = b * b - 4 * span * span * cc;
-          if (disc <= 0) continue;
-          const t = (-b - Math.sqrt(disc)) / (2 * span * span);
-          if (t > 0.12 && t < cover) cover = t;
+          let hit: number | null = null;
+          if (c.box) {
+            // 2D ray vs oriented box (slab test, in box space)
+            const ca = Math.cos(c.box.rot);
+            const sa = Math.sin(c.box.rot);
+            const lx = (pivot.x - c.x) * ca + (pivot.z - c.z) * sa;
+            const lz = -(pivot.x - c.x) * sa + (pivot.z - c.z) * ca;
+            const ldx = pvx * ca + pvz * sa;
+            const ldz = -pvx * sa + pvz * ca;
+            const hx = c.box.hx + 0.35;
+            const hz = c.box.hz + 0.35;
+            let tmin = 0;
+            let tmax = 1;
+            let ok = true;
+            if (Math.abs(ldx) < 1e-5) {
+              if (Math.abs(lx) > hx) ok = false;
+            } else {
+              const t1 = (-hx - lx) / ldx;
+              const t2 = (hx - lx) / ldx;
+              tmin = Math.max(tmin, Math.min(t1, t2));
+              tmax = Math.min(tmax, Math.max(t1, t2));
+            }
+            if (ok && Math.abs(ldz) < 1e-5) {
+              if (Math.abs(lz) > hz) ok = false;
+            } else if (ok) {
+              const t1 = (-hz - lz) / ldz;
+              const t2 = (hz - lz) / ldz;
+              tmin = Math.max(tmin, Math.min(t1, t2));
+              tmax = Math.min(tmax, Math.max(t1, t2));
+            }
+            if (ok && tmax >= tmin && tmin > 0.02) hit = tmin;
+          } else {
+            const r = c.r + 0.3;
+            const ox = pivot.x - c.x;
+            const oz = pivot.z - c.z;
+            const b = 2 * (pvx * ox + pvz * oz);
+            const cc = ox * ox + oz * oz - r * r;
+            const disc = b * b - 4 * span * span * cc;
+            if (disc > 0 && cc > 0) {
+              const t = (-b - Math.sqrt(disc)) / (2 * span * span);
+              if (t > 0.02 && t < 1) hit = t;
+            }
+          }
+          if (hit !== null && hit < cover) cover = hit;
         }
+
         if (cover < 1) {
-          const safe = Math.max(0.18, cover * 0.9);
+          // never collapse onto the walker's head
+          const minT = 1.55 / span;
+          const safe = Math.max(minT, cover * 0.92);
           desired.x = pivot.x + pvx * safe;
           desired.z = pivot.z + pvz * safe;
-          desired.y = pivot.y + (desired.y - pivot.y) * Math.max(0.55, safe) + 0.15;
+          desired.y = pivot.y + (desired.y - pivot.y) * Math.max(0.6, safe) + 0.1;
         }
 
         const k = introBlend < 1 ? 3.2 : 9.5;
@@ -226,11 +265,11 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
     intro(dt: number, elapsed: number) {
       dt = Math.min(dt, 0.05);
       introBlend = 0;
-      const angle = -0.95 + Math.sin(elapsed * 0.045) * 0.22;
-      const radius = 19 + Math.sin(elapsed * 0.06) * 2.4;
-      const cx = -12 + Math.cos(angle) * radius;
-      const cz = 122 + Math.sin(angle) * radius;
-      const cy = Math.max(hf.heightAt(cx, cz) + 2.9, 2.7) + Math.sin(elapsed * 0.14) * 0.18;
+      const angle = 0.35 + Math.sin(elapsed * 0.04) * 0.2;
+      const radius = 12 + Math.sin(elapsed * 0.06) * 1.8;
+      const cx = -8 + Math.cos(angle) * radius;
+      const cz = 136 + Math.sin(angle) * radius;
+      const cy = Math.max(hf.heightAt(cx, cz) + 2.2, 1.9) + Math.sin(elapsed * 0.14) * 0.14;
 
       camera.position.set(
         THREE.MathUtils.damp(camera.position.x, cx, 2.0, dt),
@@ -238,7 +277,7 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
         THREE.MathUtils.damp(camera.position.z, cz, 2.0, dt),
       );
 
-      lookTarget.set(10 + Math.sin(elapsed * 0.07) * 5, 5.4, 48);
+      lookTarget.set(74 + Math.sin(elapsed * 0.07) * 6, 3.2, 112);
       currentLook.lerp(lookTarget, 1 - Math.exp(-1.6 * dt));
       camera.lookAt(currentLook);
       camera.rotateZ(Math.sin(elapsed * 0.35) * 0.006);

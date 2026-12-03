@@ -108,12 +108,12 @@ void main() {
   float depth = max(0.0, baseDepth + vCrest * 0.55 * smoothstep(0.0, 0.5, baseDepth));
 
   /* ---- body colour -------------------------------------------------------- */
-  vec3 col = mix(uShallow, uMid, smoothstep(0.12, 1.15, depth));
-  col = mix(col, uDeep, smoothstep(0.95, 4.6, depth));
-  col = mix(col, uAbyss, smoothstep(5.5, 22.0, depth));
+  vec3 col = mix(uShallow, uMid, smoothstep(0.15, 1.6, depth));
+  col = mix(col, uDeep, smoothstep(2.6, 9.5, depth));
+  col = mix(col, uAbyss, smoothstep(11.0, 30.0, depth));
 
   float littoral = 1.0 - smoothstep(0.0, 2.2, depth);
-  col = mix(col, uShallow * 1.09, littoral * 0.55);
+  col = mix(col, uShallow * 1.16, littoral * 0.85);
 
   // light scattered through the shallow water over bright sand
   float sss = pow(clamp(dot(N, V), 0.0, 1.0), 1.5) * littoral;
@@ -123,8 +123,8 @@ void main() {
   vec3 R = reflect(-V, N);
   vec3 sky = mix(uSkyHorizon, uSkyMid, smoothstep(0.0, 0.55, R.y));
   float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
-  fres = clamp(fres, 0.025, 0.82);
-  col = mix(col, sky, fres * 0.72);
+  fres = clamp(fres, 0.02, 0.72);
+  col = mix(col, sky, fres * 0.38);
 
   /* ---- sun ---------------------------------------------------------------- */
   vec3 L = normalize(uSunDir);

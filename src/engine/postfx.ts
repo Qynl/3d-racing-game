@@ -61,7 +61,7 @@ const GradeShader = {
       col = mix(vec3(l), col, uSaturation);
 
       // warm the highlights, cool the shadows very slightly
-      col = mix(col, col * vec3(0.965, 0.995, 1.035), (1.0 - l) * 0.55);
+      col = mix(col, col * vec3(0.975, 0.998, 1.025), (1.0 - l) * 0.3);
       col = mix(col, col * vec3(1.045, 1.005, 0.945), l * 0.4);
 
       // vignette
