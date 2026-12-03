@@ -265,19 +265,23 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
     intro(dt: number, elapsed: number) {
       dt = Math.min(dt, 0.05);
       introBlend = 0;
-      const angle = 0.35 + Math.sin(elapsed * 0.04) * 0.2;
-      const radius = 12 + Math.sin(elapsed * 0.06) * 1.8;
-      const cx = -8 + Math.cos(angle) * radius;
-      const cz = 136 + Math.sin(angle) * radius;
-      const cy = Math.max(hf.heightAt(cx, cz) + 2.2, 1.9) + Math.sin(elapsed * 0.14) * 0.14;
+      // Establishing shot: low over the bay, looking back at the beach, the palms and
+      // the village on its terrace, with a slow lateral drift.
+      const cx = 30 + Math.sin(elapsed * 0.06) * 9;
+      const cz = 196 - Math.sin(elapsed * 0.04) * 5;
+      const cy = 10.5 + Math.sin(elapsed * 0.09) * 0.5;
 
       camera.position.set(
-        THREE.MathUtils.damp(camera.position.x, cx, 2.0, dt),
-        THREE.MathUtils.damp(camera.position.y, cy, 2.0, dt),
-        THREE.MathUtils.damp(camera.position.z, cz, 2.0, dt),
+        THREE.MathUtils.damp(camera.position.x, cx, 1.1, dt),
+        THREE.MathUtils.damp(camera.position.y, cy, 1.1, dt),
+        THREE.MathUtils.damp(camera.position.z, cz, 1.1, dt),
       );
 
-      lookTarget.set(74 + Math.sin(elapsed * 0.07) * 6, 3.2, 112);
+      lookTarget.set(
+        -8 + Math.sin(elapsed * 0.045) * 4,
+        8.5,
+        104 + Math.sin(elapsed * 0.03) * 3,
+      );
       currentLook.lerp(lookTarget, 1 - Math.exp(-1.6 * dt));
       camera.lookAt(currentLook);
       camera.rotateZ(Math.sin(elapsed * 0.35) * 0.006);

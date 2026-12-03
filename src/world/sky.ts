@@ -101,11 +101,10 @@ const fragmentShader = /* glsl */ `
   }
 
   /*
-   * Cumulus painted in angular space. A flat cloud deck seen from ground level is
-   * squashed by 1/sin(elevation) and reads as horizontal streaks, so the field is
-   * evaluated on the celestial sphere instead: azimuth rides a closed ring (which
-   * wraps with no seam) and elevation is a linear axis. The puffs therefore keep a
-   * believable round silhouette at every height in the sky.
+   * Cumulus on a softened plane projection. A true horizontal deck is squashed by
+   * 1/sin(elevation) and reads as horizontal streaks at eye level, so the divisor is
+   * clamped with a floor: the mapping stays continuous to the sea line, the puffs stay
+   * round, and there is no cube-face seam anywhere in the sky.
    */
   float cumulus(vec3 dir, float sunCos, out float shade, out float thickness) {
     // A plane projection with the denominator softened: it stays continuous all the
@@ -129,7 +128,7 @@ const fragmentShader = /* glsl */ `
 
     // A light term from the cloud's own silhouette: thin edges catch the sun, thick
     // cores stay in shadow, and higher cloud sits brighter than low cloud.
-    float topLight = mix(0.42, 1.0, smoothstep(0.01, 0.30, elev));
+    float topLight = mix(0.50, 1.06, smoothstep(0.01, 0.30, elev));
     thickness = smoothstep(0.40, 0.90, d);
     shade = clamp(topLight * (0.62 + 0.62 * (1.0 - thickness)), 0.0, 1.0);
     shade = clamp(shade + pow(sunCos, 12.0) * 0.30, 0.0, 1.0);
@@ -196,7 +195,7 @@ const fragmentShader = /* glsl */ `
 
     // long horizontal glare lying along the sea line on the sun's side
     float glareBand = exp(-abs(y) * 18.0) * pow(sunSide, 14.0);
-    float glareWide = exp(-abs(y) * 4.5) * pow(sunSide, 3.0) * 0.26;
+    float glareWide = exp(-abs(y) * 4.5) * pow(sunSide, 3.0) * 0.20;
     sun += uSunColor * (glareBand * 0.55 + glareWide);
 
     sky += sun;
@@ -214,7 +213,7 @@ const fragmentShader = /* glsl */ `
     float alto = altocumulus(dir) * horizonFade;
     float altoLit = clamp(0.45 + sunCos * 0.9, 0.0, 1.0);
     vec3 altoColor = mix(uCloudShade * 1.05, uCloudLight * 0.96, altoLit);
-    sky = mix(sky, altoColor, alto * 0.20);
+    sky = mix(sky, altoColor, alto * 0.14);
 
     // the cumulus deck: the hero
     float shade;
@@ -227,7 +226,7 @@ const fragmentShader = /* glsl */ `
     // slightly cooler in the shaded belly of a big tower
     cloud = mix(cloud, uCloudShade * 0.92, (1.0 - shade) * 0.35);
     // flat, darker base where the mass is thickest
-    cloud *= mix(1.0, 0.78, thickness * 0.85);
+    cloud *= mix(1.0, 0.84, thickness * 0.85);
 
     sky = mix(sky, cloud, cum * 0.97);
 
