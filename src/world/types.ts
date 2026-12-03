@@ -11,10 +11,12 @@ import type { QualityTier } from '../config';
 export interface Collider {
   x: number;
   z: number;
-  /** Radius in metres. */
+  /** Bounding radius in metres, used for broad-phase checks. */
   r: number;
   /** Height of the obstacle above ground; used only for camera collision. */
   h?: number;
+  /** When present the collider is an oriented box instead of a circle. */
+  box?: { hx: number; hz: number; rot: number };
 }
 
 export interface WorldContext {

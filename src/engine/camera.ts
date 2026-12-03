@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Heightfield } from '../world/heightfield';
 import type { InputState } from './input';
+import type { Collider } from '../world/types';
 
 export interface PlayerFrame {
   position: THREE.Vector3;
@@ -21,6 +22,8 @@ export interface CameraRig {
   pitch: number;
   mode: 'third' | 'first';
   update(dt: number, player: PlayerFrame, input: InputState): void;
+  /** Jump straight to the framed third-person view, for scripted shots. */
+  snapTo(player: PlayerFrame): void;
   intro(dt: number, elapsed: number): void;
   setMode(mode: 'third' | 'first'): void;
   addTrauma(amount: number): void;
@@ -33,7 +36,7 @@ const SPRINT_FOV = 67;
 const PITCH_MIN = -0.55;
 const PITCH_MAX = 1.02;
 
-export function createCameraRig(aspect: number, hf: Heightfield): CameraRig {
+export function createCameraRig(aspect: number, hf: Heightfield, colliders: Collider[] = []): CameraRig {
   const camera = new THREE.PerspectiveCamera(BASE_FOV, aspect, 0.08, 5200);
   camera.position.set(24, 7, 118);
 
@@ -128,9 +131,10 @@ export function createCameraRig(aspect: number, hf: Heightfield): CameraRig {
         desired.copy(pivot).addScaledVector(forward, -horizontal);
         desired.y += height + 0.6;
 
-        // keep the camera out of the sand and out of the dunes
+        // keep the camera out of the sand, the dunes and the sea
         const groundAtCam = hf.heightAt(desired.x, desired.z) + 0.7;
         if (desired.y < groundAtCam) desired.y = groundAtCam;
+        if (desired.y < 0.85) desired.y = 0.85;
         for (let i = 1; i <= 5; i++) {
           const t = i / 5;
           const sx = THREE.MathUtils.lerp(pivot.x, desired.x, t);
@@ -140,6 +144,29 @@ export function createCameraRig(aspect: number, hf: Heightfield): CameraRig {
             desired.set(sx, hf.heightAt(sx, sz) + 0.5, sz);
             break;
           }
+        }
+
+        // pull the camera in when a building or a trunk would block the view
+        let pvx = desired.x - pivot.x;
+        let pvz = desired.z - pivot.z;
+        const span = Math.hypot(pvx, pvz) || 1;
+        let cover = 1;
+        for (const c of colliders) {
+          const r = c.r + 0.35;
+          const ox = pivot.x - c.x;
+          const oz = pivot.z - c.z;
+          const b = 2 * (pvx * ox + pvz * oz);
+          const cc = ox * ox + oz * oz - r * r;
+          const disc = b * b - 4 * span * span * cc;
+          if (disc <= 0) continue;
+          const t = (-b - Math.sqrt(disc)) / (2 * span * span);
+          if (t > 0.12 && t < cover) cover = t;
+        }
+        if (cover < 1) {
+          const safe = Math.max(0.18, cover * 0.9);
+          desired.x = pivot.x + pvx * safe;
+          desired.z = pivot.z + pvz * safe;
+          desired.y = pivot.y + (desired.y - pivot.y) * Math.max(0.55, safe) + 0.15;
         }
 
         const k = introBlend < 1 ? 3.2 : 9.5;
@@ -179,14 +206,31 @@ export function createCameraRig(aspect: number, hf: Heightfield): CameraRig {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     },
+    snapTo(player: PlayerFrame) {
+      const f = forward.set(Math.sin(yaw), 0, Math.cos(yaw));
+      const px = player.position.x;
+      const pz = player.position.z;
+      const pivotY = Math.max(player.head.y, player.position.y + 1.45) + 0.1;
+      const distance = 4.35;
+      camera.position.set(
+        px - f.x * Math.cos(pitch) * distance,
+        pivotY + Math.sin(pitch) * distance + 0.6,
+        pz - f.z * Math.cos(pitch) * distance,
+      );
+      const groundAtCam = hf.heightAt(camera.position.x, camera.position.z) + 0.7;
+      if (camera.position.y < groundAtCam) camera.position.y = groundAtCam;
+      currentLook.set(px + f.x * 3.2, pivotY - 0.35, pz + f.z * 3.2);
+      camera.lookAt(currentLook);
+      introBlend = 1;
+    },
     intro(dt: number, elapsed: number) {
       dt = Math.min(dt, 0.05);
       introBlend = 0;
-      const angle = -0.62 + Math.sin(elapsed * 0.05) * 0.2;
-      const radius = 17 + Math.sin(elapsed * 0.07) * 2.2;
-      const cx = 16 + Math.cos(angle) * radius;
-      const cz = 150 + Math.sin(angle) * radius;
-      const cy = Math.max(hf.heightAt(cx, cz) + 2.5, 2.4) + Math.sin(elapsed * 0.15) * 0.2;
+      const angle = -0.95 + Math.sin(elapsed * 0.045) * 0.22;
+      const radius = 19 + Math.sin(elapsed * 0.06) * 2.4;
+      const cx = -12 + Math.cos(angle) * radius;
+      const cz = 122 + Math.sin(angle) * radius;
+      const cy = Math.max(hf.heightAt(cx, cz) + 2.9, 2.7) + Math.sin(elapsed * 0.14) * 0.18;
 
       camera.position.set(
         THREE.MathUtils.damp(camera.position.x, cx, 2.0, dt),
@@ -194,7 +238,7 @@ export function createCameraRig(aspect: number, hf: Heightfield): CameraRig {
         THREE.MathUtils.damp(camera.position.z, cz, 2.0, dt),
       );
 
-      lookTarget.set(4 + Math.sin(elapsed * 0.08) * 3, 3.2, 182);
+      lookTarget.set(10 + Math.sin(elapsed * 0.07) * 5, 5.4, 48);
       currentLook.lerp(lookTarget, 1 - Math.exp(-1.6 * dt));
       camera.lookAt(currentLook);
       camera.rotateZ(Math.sin(elapsed * 0.35) * 0.006);

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { pickQuality } from './config';
 import { createWorld, type World } from './world/world';
 import { buildCharacter } from './player/character';
-import { createController, type WalkController } from './player/controller';
+import { createController, findBeachSpawn, type WalkController } from './player/controller';
 import { createCameraRig, type CameraRig, type PlayerFrame } from './engine/camera';
 import { Input } from './engine/input';
 import { createPostFX, type PostStack } from './engine/postfx';
@@ -45,6 +45,19 @@ try {
 }
 
 const quality = pickQuality();
+// `?fast=1` is a preview mode for software-rendered browsers and screenshots.
+if (new URLSearchParams(location.search).has('fast') || location.href.includes('fast=1')) {
+  quality.name = 'medium';
+  quality.terrainSegments = 256;
+  quality.pixelRatio = 1;
+  quality.shadowMapSize = 1024;
+  quality.bloom = false;
+  quality.grassClumps = 3500;
+  quality.palms = 70;
+  quality.shrubs = 240;
+  quality.rocks = 90;
+  quality.msaa = 0;
+}
 renderer.setPixelRatio(quality.pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.shadowMap.enabled = quality.shadows;
@@ -81,14 +94,19 @@ async function boot() {
     loadingBar.style.width = `${Math.round(p * 100)}%`;
   });
 
-  cameraRig = createCameraRig(window.innerWidth / window.innerHeight, world.heightfield);
+  cameraRig = createCameraRig(
+    window.innerWidth / window.innerHeight,
+    world.heightfield,
+    world.colliders,
+  );
   cameraRig.pitch = 0.05;
 
-  const spawn = new THREE.Vector3(11, 0, 152);
+  const spot = findBeachSpawn(world.heightfield);
+  const spawn = new THREE.Vector3(spot.x, 0, spot.z);
   spawn.y = world.heightfield.heightAt(spawn.x, spawn.z);
   controller = createController(world.heightfield, world.colliders);
   controller.teleport(spawn.x, spawn.z);
-  controller.yaw = 0.42;
+  controller.yaw = 0.12;
   cameraRig.yaw = controller.yaw;
 
   character = buildCharacter();
@@ -142,6 +160,45 @@ async function boot() {
   if (isTouch) setupTouch();
   setupEnter();
   setupPause();
+
+  // Development hook: lets a script place the walker and frame a shot.
+  (window as unknown as Record<string, unknown>).__cove = {
+    player: controller.position,
+    controller,
+    cameraRig,
+    character,
+    world,
+    place(x: number, z: number, yaw = 0, pitch = 0.02) {
+      controller.teleport(x, z);
+      controller.yaw = yaw;
+      cameraRig.yaw = yaw;
+      cameraRig.pitch = pitch;
+      character.root.position.copy(controller.position);
+      character.root.rotation.y = controller.yaw;
+      // snap the camera so a screenshot taken this frame is already framed
+      playerFrame.position.copy(controller.position);
+      playerFrame.yaw = controller.yaw;
+      playerFrame.speed = 0;
+      playerFrame.grounded = true;
+      playerFrame.verticalVel = 0;
+      character.head.getWorldPosition(playerFrame.head);
+      cameraRig.snapTo(playerFrame);
+    },
+    look(yaw: number, pitch: number) {
+      cameraRig.yaw = yaw;
+      cameraRig.pitch = pitch;
+    },
+    info() {
+      return {
+        player: controller.position.toArray(),
+        yaw: controller.yaw,
+        cam: cameraRig.camera.position.toArray(),
+        camYaw: cameraRig.yaw,
+        facing: character.root.rotation.y,
+        ground: world.heightfield.heightAt(controller.position.x, controller.position.z),
+      };
+    },
+  };
 
   loadingBar.style.width = '100%';
   setTimeout(() => {

@@ -13,16 +13,16 @@ export const SUN_DIR = new THREE.Vector3(0.52, 0.44, 0.73).normalize();
 
 export const PALETTE = {
   /* ground */
-  sandDry: 0xf4e3c3,
-  sandBright: 0xfbf0da,
-  sandWet: 0xc8ab84,
-  sandUnder: 0xa98f6c,
-  sandShadow: 0xb89c78,
+  sandDry: 0xecd7ae,
+  sandBright: 0xf7e7c4,
+  sandWet: 0xbfa077,
+  sandUnder: 0x9c815e,
+  sandShadow: 0xab8f69,
 
-  grassSun: 0x93c257,
-  grassMid: 0x6ba54a,
-  grassShade: 0x3f7742,
-  scrub: 0x7d8f4c,
+  grassSun: 0x86b84e,
+  grassMid: 0x5d9a40,
+  grassShade: 0x366a3a,
+  scrub: 0x748648,
 
   rockDark: 0x4a423b,
   rockMid: 0x6e6054,
@@ -30,16 +30,16 @@ export const PALETTE = {
   rockWarm: 0x8a6f57,
 
   /* water */
-  waterShallow: 0x7ff0dd,
-  waterMid: 0x2ec6c4,
-  waterDeep: 0x0b5a7c,
-  waterAbyss: 0x063c5c,
+  waterShallow: 0x4fdfd2,
+  waterMid: 0x12a5b2,
+  waterDeep: 0x07506f,
+  waterAbyss: 0x04344f,
   foam: 0xffffff,
 
   /* sky + light */
-  skyZenith: 0x3a95cf,
-  skyMid: 0x7cc3e2,
-  skyHorizon: 0xffe6bd,
+  skyZenith: 0x1f74b8,
+  skyMid: 0x4aa3d6,
+  skyHorizon: 0xffd9a2,
   sunDisc: 0xfff6dc,
   sunLight: 0xffe3b4,
   skyFill: 0x9fd0e8,
@@ -64,16 +64,16 @@ export const PALETTE = {
 
 /** Golden-hour grade used by the post stack and fog. */
 export const GRADE = {
-  exposure: 1.06,
-  bloomStrength: 0.42,
-  bloomThreshold: 0.92,
-  bloomRadius: 0.55,
-  fogNear: 90,
-  fogFar: 780,
-  grain: 0.028,
-  vignette: 0.34,
-  saturation: 1.06,
-  contrast: 1.03,
+  exposure: 0.74,
+  bloomStrength: 0.18,
+  bloomThreshold: 1.25,
+  bloomRadius: 0.36,
+  fogNear: 170,
+  fogFar: 1600,
+  grain: 0.022,
+  vignette: 0.3,
+  saturation: 1.2,
+  contrast: 1.1,
 } as const;
 
 export type QualityName = 'low' | 'medium' | 'high';
@@ -115,15 +115,15 @@ export function pickQuality(): QualityTier {
 
   return {
     name: 'high',
-    terrainSegments: 512,
-    pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+    terrainSegments: 384,
+    pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75),
     shadows: true,
     shadowMapSize: 4096,
     bloom: true,
-    grassClumps: 26000,
-    palms: 170,
-    shrubs: 900,
-    rocks: 220,
+    grassClumps: 18000,
+    palms: 130,
+    shrubs: 700,
+    rocks: 180,
     msaa: 4,
   };
 }

@@ -102,7 +102,14 @@ export class Heightfield {
       h += n.ridged(px * 9.0 + 3, pz * 9.0 - 8, 3) * 1.6 * smoothstep(0.02, 0.65, d);
     }
 
-    // A sea stack outside the cove: a small vertical island the eye can rest on
+    // The village terrace: a flat, gently rising shelf behind the beach.
+    const townM = this.townMask(x, z, land);
+    if (townM > 0.001) {
+      const terrace = 3.55 + (108 - z) * 0.016 + n.fbm(x * 0.014 + 3, z * 0.014, 2) * 0.3;
+      h = lerp(h, terrace, townM);
+    }
+
+    // A sea stack outside the cove: a small island the eye can rest on
     const stackX = px - 0.42;
     const stackZ = pz - 1.02;
     const stack = Math.exp(-(stackX * stackX * 90 + stackZ * stackZ * 90));
@@ -113,6 +120,20 @@ export class Heightfield {
     h = lerp(h, -26, offshore);
 
     return h;
+  }
+
+  /** 1 inside the village terrace, 0 outside. Used for flattening and placement. */
+  townMask(x: number, z: number, land = Number.NaN): number {
+    const l = Number.isFinite(land)
+      ? land
+      : 1 - Math.hypot(x / 300, z / 300);
+    const mx = smoothstep(158, 132, Math.abs(x));
+    const mz = smoothstep(-26, -4, z) * smoothstep(116, 104, z);
+    return mx * mz * smoothstep(0.02, 0.14, l);
+  }
+
+  isTown(x: number, z: number): boolean {
+    return this.townMask(x, z) > 0.55;
   }
 
   /** Bilinear height sample in world space. */

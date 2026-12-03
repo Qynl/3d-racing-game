@@ -108,9 +108,9 @@ void main() {
   float depth = max(0.0, baseDepth + vCrest * 0.55 * smoothstep(0.0, 0.5, baseDepth));
 
   /* ---- body colour -------------------------------------------------------- */
-  vec3 col = mix(uShallow, uMid, smoothstep(0.25, 1.8, depth));
-  col = mix(col, uDeep, smoothstep(1.6, 7.5, depth));
-  col = mix(col, uAbyss, smoothstep(7.5, 26.0, depth));
+  vec3 col = mix(uShallow, uMid, smoothstep(0.12, 1.15, depth));
+  col = mix(col, uDeep, smoothstep(0.95, 4.6, depth));
+  col = mix(col, uAbyss, smoothstep(5.5, 22.0, depth));
 
   float littoral = 1.0 - smoothstep(0.0, 2.2, depth);
   col = mix(col, uShallow * 1.09, littoral * 0.55);
@@ -141,17 +141,18 @@ void main() {
   float n2 = texture2D(uDetail, vWorld.xz * 0.079 - vec2(uTime * 0.016, uTime * 0.011)).r;
 
   float shore = 1.0 - smoothstep(0.02, 1.15, depth);
-  float pulse = sin(depth * 3.1 - uTime * 1.35 + n1 * 5.0 + n2 * 2.0);
-  float wash = smoothstep(0.25, 0.94, pulse) * shore;
-  float foam = wash * (0.42 + 0.58 * n2);
+  // irregular swash rather than evenly spaced rings
+  float pulse = sin(depth * 3.1 - uTime * 1.35 + n1 * 9.0 + n2 * 6.0) * 0.55 + n1 * 0.45 + n2 * 0.3;
+  float wash = smoothstep(0.52, 0.95, pulse) * shore;
+  float foam = wash * (0.3 + 0.7 * n2);
 
   // the thin lace right at the waterline
   foam += (1.0 - smoothstep(0.04, 0.40, depth)) * (0.32 + 0.68 * n2) * 0.85;
 
   // a breaker line rolling in over the shelf
   float band = smoothstep(2.9, 1.75, depth) * smoothstep(0.95, 1.9, depth);
-  float breaker = smoothstep(0.45, 0.86, sin(depth * 6.4 - uTime * 1.9 + n1 * 6.0)) * band;
-  foam = clamp(foam + breaker * 0.7, 0.0, 1.0);
+  float breaker = smoothstep(0.55, 0.92, sin(depth * 6.4 - uTime * 1.9 + n1 * 11.0 + n2 * 7.0)) * band;
+  foam = clamp(foam + breaker * 0.3, 0.0, 1.0);
   // never paint foam on dry sand
   foam *= smoothstep(0.0, 0.06, baseDepth);
 
@@ -160,11 +161,11 @@ void main() {
 
   /* ---- haze + alpha ------------------------------------------------------- */
   float dist = length(cameraPosition - vWorld);
-  float fog = 1.0 - exp(-pow(dist * 0.00185, 2.0));
+  float fog = 1.0 - exp(-pow(dist * 0.00115, 2.0));
   fog = clamp(fog, 0.0, 1.0);
   col = mix(col, uHaze, fog);
 
-  float alpha = mix(0.045, 0.92, smoothstep(0.0, 3.0, depth));
+  float alpha = mix(0.16, 0.97, smoothstep(0.0, 1.7, depth));
   alpha = max(alpha, foam);
   alpha = mix(alpha, 1.0, fog);
 

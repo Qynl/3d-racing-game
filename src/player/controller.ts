@@ -24,12 +24,50 @@ const GRAVITY = 22;
 const JUMP = 5.5;
 const RADIUS = 0.34;
 
+/**
+ * Finds a good place to start walking: dry, gently sloping sand with the water a
+ * short stroll away and the village behind you. Scans instead of hardcoding a point
+ * so reshaping the island can never drop the player into the sea again.
+ */
+export function findBeachSpawn(hf: Heightfield): { x: number; z: number } {
+  let best = { x: 0, z: 126 };
+  let bestScore = -Infinity;
+
+  for (let x = -90; x <= 90; x += 2) {
+    for (let z = 100; z <= 150; z += 2) {
+      const h = hf.heightAt(x, z);
+      if (h < 0.65 || h > 2.3) continue;
+      if (hf.slopeAt(x, z) > 0.17) continue;
+      if (hf.biomeAt(x, z) === 'water') continue;
+
+      let shore = -1;
+      for (let d = 5; d < 45; d += 1) {
+        if (hf.heightAt(x, z + d) < -0.35) {
+          shore = d;
+          break;
+        }
+      }
+      if (shore < 9 || shore > 38) continue;
+
+      // flat, near the middle of the cove, with a clean view of the bay
+      const score =
+        h * 0.4 - Math.abs(x) * 0.03 - Math.abs(shore - 20) * 0.12 - hf.slopeAt(x, z) * 8;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x, z };
+      }
+    }
+  }
+  return best;
+}
+
 export function createController(hf: Heightfield, colliders: Collider[]): WalkController {
-  const position = new THREE.Vector3(11, 0, 152);
+  const start = findBeachSpawn(hf);
+  const position = new THREE.Vector3(start.x, 0, start.z);
   position.y = Math.max(hf.heightAt(position.x, position.z), 0.04);
 
   const velocity = new THREE.Vector3();
-  let yaw = 0.42;
+  let yaw = 0.1;
   let grounded = true;
   let speed = 0;
   let wade = 0;
@@ -84,8 +122,15 @@ export function createController(hf: Heightfield, colliders: Collider[]): WalkCo
         .addScaledVector(right, input.right);
       if (wish.lengthSq() > 1) wish.normalize();
 
-      // water deeper than the chest stops you
-      if (waterDepth > 1.55) wish.multiplyScalar(0);
+      // Chest-deep is as far as you go: ease back toward the shallows instead of
+      // freezing in place, so the sea can never trap the player.
+      if (waterDepth > 1.15) {
+        const n = hf.normalAt(position.x, position.z);
+        wish.x += n.x * 2.4;
+        wish.z += n.z * 2.4;
+        if (wish.lengthSq() > 1) wish.normalize();
+        wish.multiplyScalar(0.55);
+      }
 
       const accel = grounded ? ACCEL : AIR_ACCEL;
       const desiredX = wish.x * targetMax;
@@ -127,10 +172,36 @@ export function createController(hf: Heightfield, colliders: Collider[]): WalkCo
         grounded = false;
       }
 
-      // ---- obstacles
+      // ---- obstacles: circles for trunks and boulders, boxes for buildings
       for (const c of colliders) {
         const dx = position.x - c.x;
         const dz = position.z - c.z;
+        const broad = c.r + RADIUS + 0.1;
+        if (dx * dx + dz * dz > broad * broad) continue;
+
+        if (c.box) {
+          const ca = Math.cos(c.box.rot);
+          const sa = Math.sin(c.box.rot);
+          const lx = dx * ca + dz * sa;
+          const lz = -dx * sa + dz * ca;
+          const ox = c.box.hx + RADIUS - Math.abs(lx);
+          const oz = c.box.hz + RADIUS - Math.abs(lz);
+          if (ox > 0 && oz > 0) {
+            let nlx = lx;
+            let nlz = lz;
+            if (ox < oz) nlx = (lx < 0 ? -1 : 1) * (c.box.hx + RADIUS);
+            else nlz = (lz < 0 ? -1 : 1) * (c.box.hz + RADIUS);
+            position.x = c.x + nlx * ca - nlz * sa;
+            position.z = c.z + nlx * sa + nlz * ca;
+            const outward = velocity.x * dx + velocity.z * dz;
+            if (outward < 0) {
+              velocity.x *= 0.2;
+              velocity.z *= 0.2;
+            }
+          }
+          continue;
+        }
+
         const minDist = c.r + RADIUS;
         const d2 = dx * dx + dz * dz;
         if (d2 < minDist * minDist && d2 > 1e-6) {

@@ -8,13 +8,22 @@ import { mulberry32 } from '../engine/noise';
 import { Heightfield } from './heightfield';
 import type { Collider, WorldContext, WorldModule } from './types';
 import { buildTerrain } from './terrain';
-import { buildSky } from './sky';
+import { buildSky, SKY_HAZE_COLOR } from './sky';
 import { buildOcean } from './ocean';
 import { buildPalms } from './palms';
 import { buildRocks } from './rocks';
 import { buildFlora } from './flora';
 import { buildProps } from './props';
 import { buildBackdrop } from './backdrop';
+import { buildGrass } from './grass';
+import { buildGardens } from './gardens';
+import { buildTown } from './town';
+import { buildHillside } from './hillside';
+import { buildBeachfront } from './beachfront';
+import { buildForest } from './forest';
+import { buildPeople } from './people';
+import { buildStreet } from './street';
+import { buildHarbor } from './harbor';
 
 export interface World {
   scene: THREE.Scene;
@@ -36,7 +45,7 @@ export async function createWorld(
   await frame();
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(new THREE.Color(PALETTE.haze), 120, 1150);
+  scene.fog = new THREE.Fog(new THREE.Color(SKY_HAZE_COLOR), 170, 1600);
   scene.background = new THREE.Color(PALETTE.skyHorizon);
 
   const colliders: Collider[] = [];
@@ -59,6 +68,15 @@ export async function createWorld(
     { label: 'flora', build: () => buildFlora(makeCtx(6)) },
     { label: 'props', build: () => buildProps(makeCtx(7)) },
     { label: 'backdrop', build: () => buildBackdrop(makeCtx(8)) },
+    { label: 'grass', build: () => buildGrass(makeCtx(9)) },
+    { label: 'town', build: () => buildTown(makeCtx(10)) },
+    { label: 'hillside', build: () => buildHillside(makeCtx(15)) },
+    { label: 'beachfront', build: () => buildBeachfront(makeCtx(16)) },
+    { label: 'forest', build: () => buildForest(makeCtx(17)) },
+    { label: 'people', build: () => buildPeople(makeCtx(18)) },
+    { label: 'gardens', build: () => buildGardens(makeCtx(11)) },
+    { label: 'street', build: () => buildStreet(makeCtx(12)) },
+    { label: 'harbor', build: () => buildHarbor(makeCtx(13)) },
   ];
 
   for (let i = 0; i < steps.length; i++) {
@@ -70,7 +88,7 @@ export async function createWorld(
   }
 
   /* --------------------------------------------------------------- lighting */
-  const sun = new THREE.DirectionalLight(PALETTE.sunLight, 3.15);
+  const sun = new THREE.DirectionalLight(PALETTE.sunLight, 2.6);
   sun.castShadow = quality.shadows;
   sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
   sun.shadow.camera.near = 1;
@@ -85,14 +103,14 @@ export async function createWorld(
   sun.target.position.set(0, 0, 150);
   scene.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xc2e6f7, 0xd8ac7c, 1.15);
+  const hemi = new THREE.HemisphereLight(0xbfe4f5, 0xd7a878, 0.16);
   scene.add(hemi);
 
-  const ambient = new THREE.AmbientLight(0x9dc6dd, 0.22);
+  const ambient = new THREE.AmbientLight(0x9dc6dd, 0.02);
   scene.add(ambient);
 
   // A soft warm bounce off the sand, kept cheap.
-  const bounce = new THREE.DirectionalLight(0xffd9a8, 0.35);
+  const bounce = new THREE.DirectionalLight(0xffd9a8, 0.1);
   bounce.position.set(-0.4, -0.5, -0.7);
   scene.add(bounce);
 
@@ -108,7 +126,7 @@ export async function createWorld(
     const target = pmrem.fromScene(envScene, 0.04, 1, 20000);
     envTexture = target.texture;
     scene.environment = envTexture;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.3;
     envSky.dispose?.();
     pmrem.dispose();
   } catch {
