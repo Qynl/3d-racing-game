@@ -17,28 +17,18 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: 3d-ai-racing-game
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version: 22
           cache: npm
-          cache-dependency-path: 3d-ai-racing-game/package-lock.json
-
       - run: npm ci
       - run: npm run build
-
-      - name: Disable Jekyll processing
-        run: touch dist/.nojekyll
-
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: 3d-ai-racing-game/dist
+          path: dist
 
   deploy:
     needs: build

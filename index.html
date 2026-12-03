@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Kōlea Bay — a Hawaiian cove</title>
+    <meta
+      name="description"
+      content="Wander a sun-drenched Hawaiian cove: turquoise water, trade-wind palms and warm sand. A free browser walk in three.js."
+    />
+    <meta name="theme-color" content="#0c3b4c" />
+    <meta property="og:title" content="Kōlea Bay" />
+    <meta
+      property="og:description"
+      content="A sun-drenched Hawaiian cove you can walk around."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffd9a0'/%3E%3Cstop offset='0.55' stop-color='%2358d6cd'/%3E%3Cstop offset='1' stop-color='%230a4f6e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='16' fill='url(%23s)'/%3E%3Ccircle cx='21' cy='10' r='4' fill='%23fff3d2'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene" aria-label="A three-dimensional Hawaiian cove"></canvas>
+
+      <div class="grade" aria-hidden="true"></div>
+
+      <div id="loading" class="loading">
+        <div class="loading__mark">Kōlea Bay</div>
+        <div class="loading__track"><div class="loading__bar"></div></div>
+        <div class="loading__note">gathering the tide</div>
+      </div>
+
+      <section id="intro" class="intro" aria-hidden="true">
+        <div class="intro__top">
+          <span class="eyebrow">Hanalei Coast · Hawaiian Islands</span>
+        </div>
+        <div class="intro__bottom">
+          <h1 class="wordmark">Kōlea<span>Bay</span></h1>
+          <p class="tagline">
+            It is a little before six. The water is still warm from the day, and nobody
+            else is on the beach.
+          </p>
+          <button id="enter" class="enter" type="button">
+            <span class="enter__label">Walk the cove</span>
+            <span class="enter__key">click</span>
+          </button>
+          <ul class="keys">
+            <li><b>W A S D</b><span>walk</span></li>
+            <li><b>Shift</b><span>run</span></li>
+            <li><b>Mouse</b><span>look</span></li>
+            <li><b>Space</b><span>jump</span></li>
+            <li><b>V</b><span>first person</span></li>
+            <li><b>M</b><span>sound</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <div id="loc" class="loc">
+        <span class="loc__name">Kōlea Cove</span>
+        <span class="loc__meta">Hawaiian Islands · 17:52</span>
+      </div>
+
+      <div id="hint" class="hint"><span id="hint-text">Click to look around</span></div>
+
+      <div id="crosshair" class="crosshair" aria-hidden="true"></div>
+
+      <div id="touch" class="touch" aria-hidden="true"></div>
+
+      <div id="fatal" class="fatal" hidden>
+        <h2>This cove needs WebGL 2</h2>
+        <p>
+          The browser could not start a 3D context. Try a recent Chrome, Edge, Firefox or
+          Safari, and make sure hardware acceleration is on.
+        </p>
+      </div>
+
+      <div id="pause" class="pause" hidden>
+        <div class="pause__card">
+          <span class="eyebrow">Paused</span>
+          <h2>Kōlea Bay</h2>
+          <p>Click anywhere to keep walking.</p>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
