@@ -59,6 +59,7 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
   let trauma = 0;
   let bob = 0;
   let introBlend = 0;
+  let introSnapped = false;
   let fov = 32;
   let carOrbit = 0;
   let carPitch = 0.09;
@@ -139,12 +140,12 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
         const headY = Math.max(player.head.y, player.position.y + 1.45);
         pivot.set(player.position.x, headY + 0.1 + bobAmount, player.position.z);
 
-        const distance = 4.35 + speedT * 0.75;
+        const distance = 6.0 + speedT * 0.8;
         const height = Math.sin(pitch) * distance;
         const horizontal = Math.cos(pitch) * distance;
 
         desired.copy(pivot).addScaledVector(forward, -horizontal);
-        desired.y += height + 0.6;
+        desired.y += height + 0.95;
 
         // keep the camera out of the sand, the dunes and the sea
         const groundAtCam = hf.heightAt(desired.x, desired.z) + 0.7;
@@ -168,6 +169,10 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
         let cover = 1;
 
         for (const c of colliders) {
+          // Palm trunks, lamp posts and bollards are thinner than the character: letting
+          // them pull the camera into the player's hat was worse than clipping a trunk.
+          if (!c.box && c.r < 0.55) continue;
+          if (c.box && c.box.hx < 0.7 && c.box.hz < 0.7) continue;
           let hit: number | null = null;
           if (c.box) {
             // 2D ray vs oriented box (slab test, in box space)
@@ -216,7 +221,7 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
 
         if (cover < 1) {
           // never collapse onto the walker's head
-          const minT = 1.55 / span;
+          const minT = 2.4 / span;
           const safe = Math.max(minT, cover * 0.92);
           desired.x = pivot.x + pvx * safe;
           desired.z = pivot.z + pvz * safe;
@@ -295,9 +300,9 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
 
       const lookYaw = car.yaw + carOrbit;
       const speedT = THREE.MathUtils.clamp(Math.abs(car.speed) / 32, 0, 1);
-      const distance = 7.05 + speedT * 2.2;
+      const distance = 8.5 + speedT * 2.4;
       const horizontal = Math.cos(carPitch) * distance;
-      const height = 2.55 + Math.sin(carPitch) * distance;
+      const height = 3.0 + Math.sin(carPitch) * distance;
 
       desired.set(
         car.x - Math.sin(lookYaw) * horizontal,
@@ -379,20 +384,31 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
       introBlend = 0;
       // Establishing shot: out over the bay, drifting across the waterfront and up
       // Ocean Drive to the downtown skyline.
-      const cx = 18 + Math.sin(elapsed * 0.05) * 22;
-      const cz = 208 - Math.sin(elapsed * 0.035) * 12;
-      const cy = 30 + Math.sin(elapsed * 0.08) * 2.2;
+      // High enough to clear the palms along the beach road, far enough that the
+      // whole bay front and the downtown towers sit in frame.
+      const cx = 24 + Math.sin(elapsed * 0.05) * 30;
+      const cz = 252 - Math.sin(elapsed * 0.035) * 12;
+      const cy = 54 + Math.sin(elapsed * 0.08) * 2.4;
+
+      lookTarget.set(
+        -4 + Math.sin(elapsed * 0.04) * 22,
+        19 + Math.sin(elapsed * 0.05) * 1.6,
+        46 + Math.sin(elapsed * 0.03) * 7,
+      );
+
+      // First frame of the shot goes straight to the establishing position. Damping
+      // in from the player's head meant the opening seconds were spent inside the
+      // beach palms, and on a slow machine the whole intro could play there.
+      if (!introSnapped) {
+        camera.position.set(cx, cy, cz);
+        currentLook.copy(lookTarget);
+        introSnapped = true;
+      }
 
       camera.position.set(
         THREE.MathUtils.damp(camera.position.x, cx, 1.1, dt),
         THREE.MathUtils.damp(camera.position.y, cy, 1.1, dt),
         THREE.MathUtils.damp(camera.position.z, cz, 1.1, dt),
-      );
-
-      lookTarget.set(
-        -2 + Math.sin(elapsed * 0.04) * 16,
-        12 + Math.sin(elapsed * 0.05) * 1.5,
-        62 + Math.sin(elapsed * 0.03) * 6,
       );
       currentLook.lerp(lookTarget, 1 - Math.exp(-1.6 * dt));
       camera.lookAt(currentLook);

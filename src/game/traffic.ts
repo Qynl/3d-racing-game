@@ -26,6 +26,7 @@ import {
 } from '../world/cityplan';
 import { citySurfaceAt } from '../world/cityroads';
 import { CAR_COLORS, CAR_DIMS, type CarKind } from './cartypes';
+import { createSignals } from './signals';
 
 export interface TrafficBody {
   x: number;
@@ -35,12 +36,29 @@ export interface TrafficBody {
   halfLength: number;
   halfWidth: number;
   kind: CarKind;
+  /** True once this parked car has been stolen; collision code should ignore it. */
+  hidden?: boolean;
+}
+
+/** A kerbside car the player can walk up to and take. */
+export interface ParkedCar {
+  x: number;
+  z: number;
+  yaw: number;
+  kind: CarKind;
+  color: number;
 }
 
 export interface TrafficSystem {
   group: THREE.Group;
   update(dt: number, player: { x: number; z: number; inVehicle: boolean; speed: number }): void;
   readonly bodies: TrafficBody[];
+  /** Every parked slot, in a stable order. Stolen entries stay in the array. */
+  readonly parked: ParkedCar[];
+  /** Index of the closest parked car whose body is within `maxDist`, or -1. */
+  parkedIndexNear(x: number, z: number, maxDist: number): number;
+  /** Remove a parked car from the world (mesh, collider, collision body). */
+  stealParked(index: number): ParkedCar | null;
   bump(index: number, nx: number, nz: number): void;
   dispose(): void;
 }
@@ -75,8 +93,8 @@ interface Car {
 const ACCEL = 3.4;
 const BRAKE = 8.5;
 
-/** Moving cars live in memory at 18; only those within drawRange are rendered. */
-const MOVING_TARGET = 18;
+/** Moving cars live in memory at 30; only those within drawRange are rendered. */
+const MOVING_TARGET = 30;
 const DRAW_RANGE = 70;
 const WHEEL_RANGE = 25;
 
@@ -391,6 +409,11 @@ export function createTraffic(
   group.name = 'traffic';
   scene.add(group);
 
+  // The signal controller owns the junction phases and the lens glow; traffic reads
+  // its stop lines, so the lights and the cars can never disagree.
+  const signals = createSignals();
+  group.add(signals.group);
+
   const rng = mulberry32(0x7a1c0de);
   const paths = TRAFFIC_LOOPS.map(buildPath);
   const cars: Car[] = [];
@@ -421,7 +444,16 @@ export function createTraffic(
     'van',
   ];
 
-  const parkedGeometries: THREE.BufferGeometry[] = [];
+  // Parked cars are baked in small batches rather than one giant mesh: stealing a
+  // car only re-merges its own batch of two dozen, which costs a millisecond instead
+  // of rebuilding the whole town's parking.
+  const parked: ParkedCar[] = [];
+  const parkedBody: TrafficBody[] = [];
+  const parkedGeo: Array<THREE.BufferGeometry | null> = [];
+  const parkedCollider: Array<Collider | null> = [];
+  const parkedStolen: boolean[] = [];
+  const batchMeshes: THREE.Mesh[] = [];
+  const BATCH = 24;
 
   function addBody(
     kind: CarKind,
@@ -468,13 +500,13 @@ export function createTraffic(
 
   /* ---------------------------------------------------------- moving traffic */
 
-  const perLoop: number[] = paths.map((p) => clamp(Math.round(p.length / 70), 1, 3));
+  const perLoop: number[] = paths.map((p) => clamp(Math.round(p.length / 80), 1, 4));
   let placed = perLoop.reduce((a, b) => a + b, 0);
   while (placed < MOVING_TARGET) {
     let best = -1;
     let bestLen = -1;
     for (let i = 0; i < paths.length; i++) {
-      if (perLoop[i] >= 3) continue;
+      if (perLoop[i] >= 4) continue;
       const density = paths[i].length / perLoop[i];
       if (density > bestLen) {
         bestLen = density;
@@ -554,6 +586,7 @@ export function createTraffic(
   const quat = new THREE.Quaternion();
   const pos = new THREE.Vector3();
   const one = new THREE.Vector3(1, 1, 1);
+  const yAxis = new THREE.Vector3(0, 1, 0);
 
   for (const slot of slots) {
     const kind = parkedKinds[Math.floor(rng() * parkedKinds.length)];
@@ -566,44 +599,127 @@ export function createTraffic(
     car.body.speed = 0;
 
     const dims = CAR_DIMS[kind];
-    colliders.push({
+    const collider: Collider = {
       x: px,
       z: pz,
       r: Math.hypot(dims.width / 2, dims.length / 2),
       h: dims.height,
       box: { hx: dims.width / 2 + 0.05, hz: dims.length / 2 + 0.05, rot: -slot.yaw },
-    });
+    };
+    colliders.push(collider);
 
-    // Bake this car, wheels included, into the town's single parked-car mesh.
+    // Bake this car, wheels included, into one geometry we can merge and unmerge.
     const y = surface(px, pz);
-    quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), slot.yaw);
+    quat.setFromAxisAngle(yAxis, slot.yaw);
     pos.set(px, y, pz);
     matrix.compose(pos, quat, one);
 
     const bodyGeo = carBody(kind, color);
     bodyGeo.applyMatrix4(matrix);
-    parkedGeometries.push(bodyGeo);
-
+    const pieces: THREE.BufferGeometry[] = [bodyGeo];
     const wheelGeo = wheelsFor(kind);
     for (const [ox, oy, oz] of wheelOffsets(kind)) {
       wheelMatrix.makeTranslation(ox, oy, oz);
       wheelMatrix.premultiply(matrix);
       const wg = wheelGeo.clone();
       wg.applyMatrix4(wheelMatrix);
-      parkedGeometries.push(wg);
+      pieces.push(wg);
     }
+    const whole = mergeGeometries(pieces, false);
+    for (const piece of pieces) piece.dispose();
+
+    parked.push({ x: px, z: pz, yaw: slot.yaw, kind, color });
+    parkedBody.push(car.body);
+    parkedGeo.push(whole);
+    parkedCollider.push(collider);
+    parkedStolen.push(false);
   }
 
-  const merged = mergeGeometries(parkedGeometries, false);
-  if (merged) {
+  function rebuildBatch(batch: number): void {
+    const mesh = batchMeshes[batch];
+    if (!mesh) return;
+    const start = batch * BATCH;
+    const end = Math.min(parked.length, start + BATCH);
+    const geos: THREE.BufferGeometry[] = [];
+    for (let i = start; i < end; i++) {
+      const g = parkedGeo[i];
+      if (g && !parkedStolen[i]) geos.push(g);
+    }
+    mesh.geometry.dispose();
+    if (geos.length === 0) {
+      mesh.geometry = new THREE.BufferGeometry();
+      mesh.visible = false;
+      return;
+    }
+    const merged = mergeGeometries(geos, false);
+    if (!merged) {
+      mesh.geometry = new THREE.BufferGeometry();
+      mesh.visible = false;
+      return;
+    }
     merged.computeBoundingSphere();
-    const mesh = new THREE.Mesh(merged, material);
+    mesh.geometry = merged;
+    mesh.visible = true;
+  }
+
+  for (let b = 0; b < Math.ceil(parked.length / BATCH); b++) {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
     mesh.name = 'traffic-parked';
     mesh.castShadow = true;
     mesh.receiveShadow = false;
+    mesh.visible = false;
     group.add(mesh);
+    batchMeshes.push(mesh);
+    rebuildBatch(b);
   }
-  for (const g of parkedGeometries) g.dispose();
+
+  /* --------------------------------------------------------- parked queries */
+
+  function parkedIndexNear(x: number, z: number, maxDist: number): number {
+    let best = maxDist * maxDist;
+    let index = -1;
+    for (let i = 0; i < parked.length; i++) {
+      if (parkedStolen[i]) continue;
+      const p = parked[i];
+      const dx = p.x - x;
+      const dz = p.z - z;
+      const d = dx * dx + dz * dz;
+      if (d < best) {
+        best = d;
+        index = i;
+      }
+    }
+    return index;
+  }
+
+  function stealParked(index: number): ParkedCar | null {
+    const p = parked[index];
+    if (!p || parkedStolen[index]) return null;
+    parkedStolen[index] = true;
+
+    // Parked bodies are still in `bodies` for the player's collision pass; park them
+    // far away rather than splicing the array, which would invalidate every index.
+    const body = parkedBody[index];
+    if (body) {
+      body.hidden = true;
+      body.x = 1e6;
+      body.z = 1e6;
+      body.speed = 0;
+    }
+    const collider = parkedCollider[index];
+    if (collider) {
+      const ci = colliders.indexOf(collider);
+      if (ci >= 0) colliders.splice(ci, 1);
+      parkedCollider[index] = null;
+    }
+    const g = parkedGeo[index];
+    if (g) {
+      g.dispose();
+      parkedGeo[index] = null;
+    }
+    rebuildBatch(Math.floor(index / BATCH));
+    return { ...p };
+  }
 
   /* ------------------------------------------------------------------ update */
 
@@ -614,6 +730,8 @@ export function createTraffic(
     player: { x: number; z: number; inVehicle: boolean; speed: number },
   ): void {
     dt = Math.min(dt, 0.05);
+
+    signals.update(dt);
 
     for (const car of cars) {
       if (!car.moving) continue;
@@ -665,8 +783,11 @@ export function createTraffic(
           if (d2 > 64) continue;
           const dist = Math.sqrt(d2) || 1;
           const ahead = (ox * fx + oz * fz) / dist;
-          if (ahead > 0.72) {
-            target = Math.min(target, dist < 4.6 ? 0 : 2.6);
+          // Cross traffic only matters when it is practically inside our nose; the
+          // signals now own junction priority, so braking for a car twenty metres
+          // away on the cross street just makes the whole grid crawl.
+          if (ahead > 0.88 && dist < 5.4) {
+            target = Math.min(target, dist < 4.2 ? 0 : 3.4);
           }
         }
       }
@@ -684,6 +805,20 @@ export function createTraffic(
       if (car.hit > 0) {
         car.hit = Math.max(0, car.hit - dt);
         target = Math.min(target, 2.6);
+      }
+
+      // Red and amber lights: brake on a real deceleration curve so the car settles
+      // just short of the stop line instead of parking twenty metres back.
+      const alongX = Math.abs(fx) >= Math.abs(fz);
+      const stop = signals.nextStop(alongX ? 'x' : 'z', b.x, b.z, fx, fz);
+      // Only brake while the stop line is still ahead. `nextStop` returns <= 0 once
+      // the car is past it, and braking on that parked cars inside the box.
+      if (stop > 0.9 && stop < 24) {
+        // Keep the whole car behind the line, not just its centre: the stop line sits
+        // at the near edge of the crosswalk, so leave half a car length plus a nose.
+        const room = Math.max(0, stop - 2.4);
+        const brakeTarget = Math.sqrt(2 * 5.5 * room);
+        target = brakeTarget < 0.4 ? 0 : Math.min(target, brakeTarget);
       }
 
       if (car.speed < target) {
@@ -783,5 +918,5 @@ export function createTraffic(
     material.dispose();
   }
 
-  return { group, update, bodies, bump, dispose };
+  return { group, update, bodies, parked, parkedIndexNear, stealParked, bump, dispose };
 }

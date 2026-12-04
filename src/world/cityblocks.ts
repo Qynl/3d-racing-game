@@ -47,7 +47,7 @@ function specFor(lot: Lot, rng: () => number): CityBuildingSpec {
   const palette = pickCityPalette(rng, lot.kind);
   const civic = lot.kind === 'civic';
   // Hotels get one extra storey so the downtown skyline steps up toward the sea.
-  const floors = civic ? 3 : THREE.MathUtils.clamp(lot.floors + (lot.kind === 'hotel' ? 1 : 0), 1, 6);
+  const floors = civic ? 3 : THREE.MathUtils.clamp(lot.floors + (lot.kind === 'hotel' ? 1 : 0), 1, 10);
   const fireEscape = !civic && lot.kind !== 'house' && rng() < 0.16;
   return {
     ...palette,

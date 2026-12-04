@@ -19,6 +19,10 @@ export function buildBackdrop(ctx: WorldContext): WorldModule {
     { dist: 2350, angle: 0.24, width: 2400, height: 150, fade: 0.5 },
     { dist: 3100, angle: 1.35, width: 2900, height: 120, fade: 0.64 },
     { dist: 1300, angle: 2.45, width: 1500, height: 130, fade: 0.26 },
+    // Two more distant ridges, nearly dissolved in haze, so the horizon keeps
+    // receding instead of ending at the third layer.
+    { dist: 4200, angle: 0.9, width: 5400, height: 220, fade: 0.8 },
+    { dist: 3500, angle: -1.75, width: 4000, height: 180, fade: 0.72 },
   ];
 
   for (const spec of islands) {

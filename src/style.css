@@ -124,8 +124,9 @@ body {
   transition: opacity 1200ms var(--ease);
   z-index: 20;
   background:
-    linear-gradient(to bottom, rgba(7, 24, 30, 0.42), transparent 26%),
-    linear-gradient(to top, rgba(7, 22, 28, 0.62), transparent 46%);
+    linear-gradient(to bottom, rgba(7, 24, 30, 0.5), transparent 24%),
+    radial-gradient(115% 85% at 16% 76%, rgba(5, 18, 24, 0.66), rgba(5, 18, 24, 0) 62%),
+    linear-gradient(to top, rgba(7, 22, 28, 0.78), transparent 58%);
 }
 
 .intro.visible {
@@ -181,8 +182,9 @@ body {
   font-style: italic;
   font-size: clamp(15px, 1.55vw, 19px);
   line-height: 1.5;
-  color: rgba(246, 231, 203, 0.86);
+  color: rgba(246, 231, 203, 0.9);
   text-wrap: balance;
+  text-shadow: 0 2px 18px rgba(4, 16, 22, 0.65);
 }
 
 .enter {

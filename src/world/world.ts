@@ -24,6 +24,7 @@ import { buildBirds } from './birds';
 import { buildBeachDetail } from './beachdetail';
 import { buildCityRoads } from './cityroads';
 import { buildCityBlocks } from './cityblocks';
+import { buildCityShadows } from './cityshadows';
 import { buildCityGround } from './cityground';
 import { buildCityFurniture } from './cityfurniture';
 import { buildCityEdge } from './cityedge';
@@ -49,7 +50,7 @@ export async function createWorld(
   await frame();
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(new THREE.Color(SKY_HAZE_COLOR), 170, 1600);
+  scene.fog = new THREE.Fog(new THREE.Color(SKY_HAZE_COLOR), 140, 1500);
   scene.background = new THREE.Color(PALETTE.skyHorizon);
 
   const colliders: Collider[] = [];
@@ -69,6 +70,7 @@ export async function createWorld(
     { label: 'ocean', build: () => buildOcean(makeCtx(3)) },
     { label: 'roads', build: () => buildCityRoads(makeCtx(23)) },
     { label: 'cityblocks', build: () => buildCityBlocks(makeCtx(24)) },
+    { label: 'cityshadows', build: () => buildCityShadows(makeCtx(29)) },
     { label: 'cityground', build: () => buildCityGround(makeCtx(25)) },
     { label: 'cityfurniture', build: () => buildCityFurniture(makeCtx(26)) },
     { label: 'citylife', build: () => buildCityLife(makeCtx(28)) },
@@ -95,8 +97,15 @@ export async function createWorld(
     await frame();
   }
 
+  // Cheap boxes cast the city's shadows from here on; the detailed facades stay in
+  // the colour pass only, which takes ~1.4 M triangles out of the shadow render.
+  scene.getObjectByName('city-blocks')?.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) mesh.castShadow = false;
+  });
+
   /* --------------------------------------------------------------- lighting */
-  const sun = new THREE.DirectionalLight(PALETTE.sunLight, 2.65);
+  const sun = new THREE.DirectionalLight(PALETTE.sunLight, 2.35);
   sun.castShadow = quality.shadows;
   sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
   sun.shadow.camera.near = 1;
@@ -111,14 +120,14 @@ export async function createWorld(
   sun.target.position.set(0, 0, 150);
   scene.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xbcdcf0, 0xd8a878, 1.05);
+  const hemi = new THREE.HemisphereLight(0xc2daec, 0xdcae80, 0.8);
   scene.add(hemi);
 
-  const ambient = new THREE.AmbientLight(0x9dc6dd, 0.24);
+  const ambient = new THREE.AmbientLight(0x9dc6dd, 0.17);
   scene.add(ambient);
 
   // A soft warm bounce off the sand, kept cheap.
-  const bounce = new THREE.DirectionalLight(0xffd9a8, 0.1);
+  const bounce = new THREE.DirectionalLight(0xffd9a8, 0.09);
   bounce.position.set(-0.4, -0.5, -0.7);
   scene.add(bounce);
 
@@ -134,7 +143,7 @@ export async function createWorld(
     const target = pmrem.fromScene(envScene, 0.04, 1, 20000);
     envTexture = target.texture;
     scene.environment = envTexture;
-    scene.environmentIntensity = 0.75;
+    scene.environmentIntensity = 0.55;
     envSky.dispose?.();
     pmrem.dispose();
   } catch {

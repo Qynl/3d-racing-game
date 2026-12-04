@@ -129,8 +129,10 @@ export class Heightfield {
     const l = Number.isFinite(land)
       ? land
       : 1 - Math.hypot(x / 300, z / 300);
-    const mx = smoothstep(176, 136, Math.abs(x));
-    const mz = smoothstep(-62, -36, z) * smoothstep(120, 104, z);
+    const mx = smoothstep(PLATFORM.x1 + 24, PLATFORM.x1 - 12, Math.abs(x));
+    const mz =
+      smoothstep(PLATFORM.z0 - 24, PLATFORM.z0 - 2, z) *
+      smoothstep(PLATFORM.z1 + 24, PLATFORM.z1 + 4, z);
     return mx * mz * smoothstep(0.02, 0.14, l);
   }
 

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { GeoBuilder } from './buildings';
-import { CITY_GROUND, ROADS } from './cityplan';
+import { CITY_BOUNDS, CITY_GROUND, PLATFORM, ROADS } from './cityplan';
 import type { WorldContext, WorldModule } from './types';
 
 /* ------------------------------------------------------------------ palette */
@@ -62,9 +62,9 @@ export function buildCityEdge(ctx: WorldContext): WorldModule {
   // Promenade deck between the Ocean Drive sidewalk and the seawall.
   const PROM_Z0 = 93.5;
   const PROM_Z1 = 97.7;
-  for (let x = -124; x < 124; x += 2.2) {
+  for (let x = CITY_BOUNDS.x0; x < CITY_BOUNDS.x1; x += 2.2) {
     for (let z = PROM_Z0; z < PROM_Z1; z += 1.35) {
-      const w = Math.min(2.2 - 0.06, 124 - x);
+      const w = Math.min(2.2 - 0.06, CITY_BOUNDS.x1 - x);
       const d = Math.min(1.35 - 0.06, PROM_Z1 - z);
       const tint = (rng() - 0.5) * 0.05 + ((Math.floor(x / 2.2) + Math.floor(z / 1.35)) % 3) * 0.012;
       stone.quad(
@@ -77,7 +77,7 @@ export function buildCityEdge(ctx: WorldContext): WorldModule {
     }
   }
   // Paved border along the road side of the promenade.
-  for (let x = -124; x < 124; x += 2.0) {
+  for (let x = CITY_BOUNDS.x0; x < CITY_BOUNDS.x1; x += 2.0) {
     stone.box(2.0, 0.14, 0.34, x + 1.0, 4.36, PROM_Z0 + 0.17, shade(C.kerb, 0.01), 0, 0, 0);
   }
 
@@ -89,12 +89,12 @@ export function buildCityEdge(ctx: WorldContext): WorldModule {
   const GAP = 2.1;
 
   const wallRuns: Array<[number, number]> = [];
-  let runStart = -124;
+  let runStart = CITY_BOUNDS.x0;
   for (const sx of STAIRS) {
     wallRuns.push([runStart, sx - GAP]);
     runStart = sx + GAP;
   }
-  wallRuns.push([runStart, 124]);
+  wallRuns.push([runStart, CITY_BOUNDS.x1]);
 
   for (const [a, b] of wallRuns) {
     if (b - a < 1) continue;
@@ -129,6 +129,24 @@ export function buildCityEdge(ctx: WorldContext): WorldModule {
     metal.box(span, 0.075, 0.1, (a + b) / 2, railTop, WALL_Z - 0.08, C.metal);
     metal.box(span, 0.05, 0.07, (a + b) / 2, railTop - 0.32, WALL_Z - 0.08, C.metal);
     metal.box(span, 0.05, 0.07, (a + b) / 2, railTop - 0.62, WALL_Z - 0.08, C.metal);
+  }
+
+  /* ---------------------------------------------------------- end returns */
+  // The promenade runs the full width of the bay now, so the seawall has to turn
+  // the corner at both ends instead of stopping in mid-air above the water.
+  for (const side of [-1, 1] as const) {
+    const x = side * (CITY_BOUNDS.x1 - 0.6);
+    const base = Math.min(CITY_GROUND, ground(x + side * 1.4, 95.2)) - 0.85;
+    const h = WALL_TOP - base;
+    stone.box(1.2, h, 5.4, x, base + h / 2, 95.3, C.stone);
+    stone.box(1.4, 0.14, 5.6, x, WALL_TOP + 0.07, 95.3, C.coping);
+    stone.box(0.36, h * 0.9, 0.3, x + side * 0.62, base + h * 0.45, 97.9, C.stoneDark);
+    for (let z = 93.1; z <= 97.6; z += 1.1) {
+      metal.box(0.075, 0.92, 0.075, x - side * 0.1, WALL_TOP + 0.5, z, C.metal);
+    }
+    metal.box(0.09, 0.07, 4.7, x - side * 0.1, WALL_TOP + 0.99, 95.35, C.metal);
+    metal.box(0.07, 0.05, 4.7, x - side * 0.1, WALL_TOP + 0.67, 95.35, C.metal);
+    solid(x, 95.3, 0.6, 2.7, 1.35);
   }
 
   /* ------------------------------------------------------- beach stairways */
@@ -243,9 +261,9 @@ export function buildCityEdge(ctx: WorldContext): WorldModule {
   /* -------------------------------------------------------- perimeter kerbs */
   // East and west: a low granite curb with piers, so nobody drives off the shelf.
   for (const side of [-1, 1]) {
-    const x = side * 129.2;
+    const x = side * (CITY_BOUNDS.x1 + 5.2);
     let pier = 0;
-    for (let z = -22; z < 92; z += 3) {
+    for (let z = CITY_BOUNDS.z0 + 4; z < 92; z += 3) {
       const h = 0.42;
       stone.box(0.55, h, 2.94, x, CITY_GROUND + h / 2 - 0.06, z + 1.5, shade(C.kerb, (rng() - 0.5) * 0.05));
       stone.box(0.68, 0.1, 2.94, x, CITY_GROUND + h - 0.02, z + 1.5, C.stoneLight);
@@ -254,22 +272,22 @@ export function buildCityEdge(ctx: WorldContext): WorldModule {
         stone.box(0.92, 0.12, 0.92, x, CITY_GROUND + 0.9, z + 1.5, C.coping);
       }
     }
-    solid(x, 35, 0.45, 57, 0.9);
+    solid(x, (CITY_BOUNDS.z0 + 4 + 92) / 2, 0.45, (92 - CITY_BOUNDS.z0 - 4) / 2, 0.9);
   }
 
   // North edge: same treatment, broken where the cross streets leave the grid.
-  const northZ = -28.6;
+  const northZ = PLATFORM.z0 + 0.6;
   const gaps: Array<[number, number]> = [];
   for (const r of ROADS) {
     if (r.axis !== 'z') continue;
     gaps.push([r.center - r.width / 2 - 1.2, r.center + r.width / 2 + 1.2]);
   }
-  let nx = -124;
+  let nx: number = CITY_BOUNDS.x0;
   for (const [g0, g1] of gaps) {
     buildNorthCurb(nx, g0);
     nx = g1;
   }
-  buildNorthCurb(nx, 124);
+  buildNorthCurb(nx, CITY_BOUNDS.x1);
 
   function buildNorthCurb(a: number, b: number): void {
     if (b - a < 2) return;
@@ -282,6 +300,21 @@ export function buildCityEdge(ctx: WorldContext): WorldModule {
       const h = top - base;
       stone.box(x1 - x, h, 0.5, cx, base + h / 2, northZ, shade(C.kerb, (rng() - 0.5) * 0.05));
       stone.box(x1 - x, 0.1, 0.66, cx, top, northZ, C.stoneLight);
+    }
+    // A clipped hedge on the bank behind the curb softens the platform skirt and
+    // hides the seam where the flat shelf meets the hillside.
+    for (let x = a + 0.5; x < b - 0.5; x += 2.0) {
+      const hh = 0.85 + rng() * 0.4;
+      const gy = Math.min(CITY_GROUND, ground(x + 1.0, northZ - 1.0));
+      stone.box(
+        2.0,
+        hh,
+        1.25,
+        x + 1.0,
+        gy + hh / 2 + 0.02,
+        northZ - 1.0,
+        rng() < 0.5 ? 0x4c6b3f : 0x567645,
+      );
     }
     solid((a + b) / 2, northZ, (b - a) / 2, 0.42, 1.0);
   }

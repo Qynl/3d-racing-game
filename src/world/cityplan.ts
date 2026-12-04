@@ -14,10 +14,10 @@
 export const CITY_GROUND = 4.3;
 
 /** Extent of the flat platform carved into the terrace. */
-export const PLATFORM = { x0: -132, x1: 132, z0: -34, z1: 98 } as const;
+export const PLATFORM = { x0: -188, x1: 188, z0: -82, z1: 98 } as const;
 
 /** Walkable city proper: everything inside this rectangle is city-built. */
-export const CITY_BOUNDS = { x0: -124, x1: 124, z0: -26, z1: 96 } as const;
+export const CITY_BOUNDS = { x0: -180, x1: 180, z0: -74, z1: 96 } as const;
 
 /** Sidewalk width from kerb to building line. */
 export const SIDEWALK = 3;
@@ -40,14 +40,19 @@ export interface Road {
   kind: 'ocean' | 'main' | 'avenue' | 'street';
 }
 
+const EDGE = CITY_BOUNDS.x0;
+const EDGE_E = CITY_BOUNDS.x1;
+const COAST = CITY_BOUNDS.z1;
+const INLAND = CITY_BOUNDS.z0;
+
 export const ROADS: Road[] = [
   {
     id: 'ocean',
     name: 'Ocean Drive',
     axis: 'x',
     center: 84,
-    from: -124,
-    to: 124,
+    from: EDGE,
+    to: EDGE_E,
     width: 13,
     parking: true,
     kind: 'ocean',
@@ -57,8 +62,8 @@ export const ROADS: Road[] = [
     name: 'Main Street',
     axis: 'x',
     center: 48,
-    from: -124,
-    to: 124,
+    from: EDGE,
+    to: EDGE_E,
     width: 11,
     parking: true,
     kind: 'main',
@@ -68,20 +73,31 @@ export const ROADS: Road[] = [
     name: 'Koa Avenue',
     axis: 'x',
     center: 0,
-    from: -124,
-    to: 124,
+    from: EDGE,
+    to: EDGE_E,
     width: 9,
-    parking: false,
+    parking: true,
     kind: 'avenue',
   },
   {
-    id: 'c1',
+    id: 'hala',
+    name: 'Hala Boulevard',
+    axis: 'x',
+    center: -38,
+    from: EDGE,
+    to: EDGE_E,
+    width: 11,
+    parking: true,
+    kind: 'avenue',
+  },
+  {
+    id: 'h1',
     name: 'Hibiscus Lane',
     axis: 'z',
-    center: -96,
-    from: -30,
-    to: 96,
-    width: 9,
+    center: -144,
+    from: INLAND,
+    to: COAST,
+    width: 10,
     parking: false,
     kind: 'street',
   },
@@ -89,9 +105,9 @@ export const ROADS: Road[] = [
     id: 'c2',
     name: 'Palms Court',
     axis: 'z',
-    center: -48,
-    from: -30,
-    to: 96,
+    center: -96,
+    from: INLAND,
+    to: COAST,
     width: 9,
     parking: true,
     kind: 'street',
@@ -100,10 +116,10 @@ export const ROADS: Road[] = [
     id: 'c3',
     name: 'Kōlea Road',
     axis: 'z',
-    center: 0,
-    from: -30,
-    to: 96,
-    width: 10,
+    center: -48,
+    from: INLAND,
+    to: COAST,
+    width: 9,
     parking: true,
     kind: 'street',
   },
@@ -111,21 +127,43 @@ export const ROADS: Road[] = [
     id: 'c4',
     name: 'Trade Wind Way',
     axis: 'z',
-    center: 48,
-    from: -30,
-    to: 96,
-    width: 9,
-    parking: false,
+    center: 0,
+    from: INLAND,
+    to: COAST,
+    width: 10,
+    parking: true,
     kind: 'street',
   },
   {
     id: 'c5',
     name: 'Coconut Row',
     axis: 'z',
-    center: 96,
-    from: -30,
-    to: 96,
+    center: 48,
+    from: INLAND,
+    to: COAST,
     width: 9,
+    parking: true,
+    kind: 'street',
+  },
+  {
+    id: 'c6',
+    name: 'Lau Street',
+    axis: 'z',
+    center: 96,
+    from: INLAND,
+    to: COAST,
+    width: 9,
+    parking: false,
+    kind: 'street',
+  },
+  {
+    id: 'c7',
+    name: 'Coral Way',
+    axis: 'z',
+    center: 144,
+    from: INLAND,
+    to: COAST,
+    width: 10,
     parking: true,
     kind: 'street',
   },
@@ -217,11 +255,10 @@ const EDGES = edgesFromRoads();
 
 export const BLOCKS: Block[] = (() => {
   const list: Block[] = [];
-  const zBands = [
-    [EDGES.zs[0], EDGES.zs[1]],
-    [EDGES.zs[2], EDGES.zs[3]],
-    [EDGES.zs[4], EDGES.zs[5]],
-  ];
+  const zBands: Array<[number, number]> = [];
+  for (let i = 0; i < EDGES.zs.length; i += 2) {
+    if (EDGES.zs[i + 1] !== undefined) zBands.push([EDGES.zs[i], EDGES.zs[i + 1]]);
+  }
   const xBands: Array<[number, number]> = [];
   for (let i = 0; i < EDGES.xs.length; i += 2) xBands.push([EDGES.xs[i], EDGES.xs[i + 1]]);
 
@@ -231,8 +268,13 @@ export const BLOCKS: Block[] = (() => {
       const [z0, z1] = zBands[row];
       // Leave a little breathing room at the platform edge.
       if (x1 - x0 < 8 || z1 - z0 < 6) continue;
+      const mid = (z0 + z1) / 2;
       const kind: BlockKind =
-        row === 2 ? 'downtown' : row === 0 ? 'residential' : 'shops';
+        row === 0
+          ? 'residential'
+          : mid > 0 && mid < 45
+            ? 'downtown'
+            : 'shops';
       list.push({
         id: `b${row}${col}`,
         x0,
@@ -244,12 +286,20 @@ export const BLOCKS: Block[] = (() => {
     }
   }
 
-  const park = list.find((b) => b.x0 < -30 && b.x1 > -20 && b.z0 > 5 && b.z0 < 15);
+  // Two parks and the civic block, chosen by grid position so they stay put when
+  // the plan grows: the central park by Kōlea Road, a smaller seaside green west,
+  // and the police/civic block just east of downtown.
+  const park = list.find((b) => b.id === 'b12');
   if (park) {
     park.kind = 'park';
     park.id = 'park';
   }
-  const civic = list.find((b) => b.x0 > 50 && b.x1 < 95 && b.z0 > 5 && b.z0 < 15);
+  const parkWest = list.find((b) => b.id === 'b31');
+  if (parkWest) {
+    parkWest.kind = 'park';
+    parkWest.id = 'park-west';
+  }
+  const civic = list.find((b) => b.id === 'b14');
   if (civic) {
     civic.kind = 'civic';
     civic.id = 'civic';
@@ -305,6 +355,16 @@ export const LOTS: Lot[] = (() => {
 
   for (const block of BLOCKS) {
     if (block.kind === 'park' || block.kind === 'civic') continue;
+    const row = Number(block.id[1]);
+    const downtown = block.kind === 'downtown';
+    const coastal = row >= 3;
+    const floorLow = downtown ? 4 : 2;
+    const floorHigh = downtown ? 9 : coastal ? 5 : 4;
+    const frontKinds: LotKind[] = downtown
+      ? ['hotel', 'shop', 'hotel', 'corner']
+      : coastal
+        ? ['hotel', 'shop', 'shop', 'hotel']
+        : ['shop', 'shop', 'hotel'];
     const depthLimit = Math.max(7.5, (block.z1 - block.z0 - 2) / 2);
     const xDepthLimit = Math.max(7.5, (block.x1 - block.x0 - 2) / 2);
 
@@ -367,39 +427,42 @@ export const LOTS: Lot[] = (() => {
       return cursor;
     };
 
-    // South frontage (faces +Z, front doors on the sun side).
-    run('south', block.x0 + 0.6, block.x1 - 0.6, Math.min(12, depthLimit), 11 + n * 7, [2, 4], ['shop', 'shop', 'hotel']);
-    // North frontage.
-    run('north', block.x0 + 0.6, block.x1 - 0.6, Math.min(11, depthLimit), 71 + n * 13, [2, 5], ['shop', 'hotel']);
-
     if (block.kind !== 'residential') {
-      const zPad = Math.min(12, depthLimit) + 1.2;
-      run('west', block.z0 + zPad, block.z1 - zPad, Math.min(12, xDepthLimit), 131 + n * 17, [1, 3], ['shop', 'corner']);
-      run('east', block.z0 + zPad, block.z1 - zPad, Math.min(12, xDepthLimit), 191 + n * 19, [1, 3], ['shop', 'corner']);
+      // South frontage (faces +Z, front doors on the sun side).
+      run('south', block.x0 + 0.6, block.x1 - 0.6, Math.min(downtown ? 13 : 12, depthLimit), 11 + n * 7, [floorLow, floorHigh], frontKinds);
+      // North frontage.
+      run('north', block.x0 + 0.6, block.x1 - 0.6, Math.min(downtown ? 12 : 11, depthLimit), 71 + n * 13, [Math.max(2, floorLow - 1), floorHigh], frontKinds);
+
+      const zPad = Math.min(downtown ? 13 : 12, depthLimit) + 1.2;
+      const sideFloors: [number, number] = downtown ? [2, 5] : [1, 3];
+      run('west', block.z0 + zPad, block.z1 - zPad, Math.min(12, xDepthLimit), 131 + n * 17, sideFloors, ['shop', 'corner']);
+      run('east', block.z0 + zPad, block.z1 - zPad, Math.min(12, xDepthLimit), 191 + n * 19, sideFloors, ['shop', 'corner']);
     }
   }
 
-  // Residential north band: cottages facing Koa Avenue, wider spacing.
+  // Residential band: cottages on both frontages, wider spacing, gardens between.
   for (const block of BLOCKS) {
     if (block.kind !== 'residential') continue;
     const rand = rngFrom(Math.floor(block.x0 * 3 + block.z0 * 7) + 4001);
-    let cursor = block.x0 + 1.5;
-    while (cursor < block.x1 - 7) {
-      const w = 8 + rand() * 4;
-      const d = 8 + rand() * 2.5;
-      lots.push({
-        id: `l${n++}`,
-        block: block.id,
-        kind: 'house',
-        x: cursor + w / 2,
-        z: block.z1 - d / 2 - 1.6,
-        w,
-        d,
-        ry: 0,
-        floors: 2,
-        edge: 'south',
-      });
-      cursor += w + 3 + rand() * 3.5;
+    for (const edge of ['south', 'north'] as const) {
+      let cursor = block.x0 + 1.5;
+      while (cursor < block.x1 - 7) {
+        const w = 8 + rand() * 4;
+        const d = 8 + rand() * 2.5;
+        lots.push({
+          id: `l${n++}`,
+          block: block.id,
+          kind: 'house',
+          x: cursor + w / 2,
+          z: edge === 'south' ? block.z1 - d / 2 - 1.6 : block.z0 + d / 2 + 1.6,
+          w,
+          d,
+          ry: edge === 'south' ? 0 : Math.PI,
+          floors: 2,
+          edge,
+        });
+        cursor += w + 3 + rand() * 3.5;
+      }
     }
   }
 
@@ -631,16 +694,32 @@ export const SIDEWALK_PATHS: Array<{ id: string; a: { x: number; z: number }; b:
   return out;
 })();
 
-/** Parking bays along Ocean Drive, used by parked cars and the minimap. */
+/** Kerbside parking bays on every road that has parking, used by parked cars. */
 export function parkingBays(): Array<{ x: number; z: number; yaw: number }> {
   const out: Array<{ x: number; z: number; yaw: number }> = [];
-  const road = ROADS.find((r) => r.id === 'ocean')!;
-  const inJunction = (x: number): boolean =>
-    ROADS.some((r) => r.axis === 'z' && Math.abs(r.center - x) < r.width / 2 + 9);
-  for (let x = road.from + 8; x < road.to - 8; x += 7.4) {
-    if (inJunction(x)) continue;
-    out.push({ x, z: road.center + road.width / 2 - 1.35, yaw: Math.PI / 2 });
-    out.push({ x, z: road.center - road.width / 2 + 1.35, yaw: -Math.PI / 2 });
+  const nearJunction = (axis: RoadAxis, along: number): boolean =>
+    ROADS.some(
+      (r) =>
+        r.axis !== axis &&
+        Math.abs(r.center - along) < r.width / 2 + 8 + SIDEWALK,
+    );
+
+  for (const road of ROADS) {
+    if (!road.parking) continue;
+    const off = road.width / 2 - 1.4;
+    if (road.axis === 'x') {
+      for (let x = road.from + 8; x < road.to - 8; x += 7.6) {
+        if (nearJunction('x', x)) continue;
+        out.push({ x, z: road.center + off, yaw: Math.PI / 2 });
+        out.push({ x, z: road.center - off, yaw: -Math.PI / 2 });
+      }
+    } else {
+      for (let z = road.from + 8; z < road.to - 8; z += 7.6) {
+        if (nearJunction('z', z)) continue;
+        out.push({ x: road.center + off, z, yaw: 0 });
+        out.push({ x: road.center - off, z, yaw: Math.PI });
+      }
+    }
   }
   return out;
 }

@@ -347,6 +347,10 @@ function buildPark(buckets: Buckets, ctx: WorldContext, block: Block, rand: () =
   const z1 = block.z1;
   const cx = (x0 + x1) / 2;
   const cz = (z0 + z1) / 2;
+  // Parks come in two sizes now: the big central garden and the shallow seaside
+  // green. Everything below scales off the short side so neither one overflows.
+  const side = Math.min(x1 - x0, z1 - z0);
+  const s = THREE.MathUtils.clamp(side / 34, 0.56, 1);
 
   // lawn with gentle mown variation
   for (let x = x0; x < x1; x += 4) {
@@ -370,22 +374,22 @@ function buildPark(buckets: Buckets, ctx: WorldContext, block: Block, rand: () =
   slab(buckets.ground, cx + 4.4, x1 - ringW, cz - 1.5, cz + 1.5, y + 0.08, C.gravel);
 
   // fountain plaza
-  disc(buckets.ground, cx, cz, y + 0.1, 7.2, C.stoneLight, 28);
-  disc(buckets.ground, cx, cz, y + 0.115, 6.4, C.paving, 28);
+  disc(buckets.ground, cx, cz, y + 0.1, 7.2 * s, C.stoneLight, 28);
+  disc(buckets.ground, cx, cz, y + 0.115, 6.4 * s, C.paving, 28);
 
   /* ---- tiered fountain */
   const fb = buckets.wall;
-  ring(fb, cx, y + 0.12, cz, 3.55, 16, 1.5, 0.52, 0.42, C.stone);
-  ring(fb, cx, y + 0.64, cz, 3.6, 16, 1.28, 0.14, 0.38, C.stoneLight);
-  disc(buckets.glass, cx, cz, y + 0.5, 3.35, C.water, 26);
-  ring(fb, cx, y + 0.5, cz, 1.15, 10, 0.5, 1.5, 0.28, C.stone);
-  disc(buckets.glass, cx, cz, y + 1.55, 1.75, C.waterLight, 20);
-  ring(fb, cx, y + 1.5, cz, 1.8, 14, 0.5, 0.2, 0.26, C.stoneLight);
+  ring(fb, cx, y + 0.12, cz, 3.55 * s, 16, 1.5 * s, 0.52, 0.42 * s, C.stone);
+  ring(fb, cx, y + 0.64, cz, 3.6 * s, 16, 1.28 * s, 0.14, 0.38 * s, C.stoneLight);
+  disc(buckets.glass, cx, cz, y + 0.5, 3.35 * s, C.water, 26);
+  ring(fb, cx, y + 0.5, cz, 1.15 * s, 10, 0.5 * s, 1.5, 0.28 * s, C.stone);
+  disc(buckets.glass, cx, cz, y + 1.55, 1.75 * s, C.waterLight, 20);
+  ring(fb, cx, y + 1.5, cz, 1.8 * s, 14, 0.5 * s, 0.2, 0.26 * s, C.stoneLight);
   fb.box(0.36, 1.2, 0.36, cx, y + 2.2, cz, C.stone);
   fb.box(0.72, 0.18, 0.72, cx, y + 2.85, cz, C.stoneLight);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const r = 2.7;
+    const r = 2.7 * s;
     buckets.glass.box(
       0.07,
       0.9,
@@ -399,9 +403,10 @@ function buildPark(buckets: Buckets, ctx: WorldContext, block: Block, rand: () =
       Math.sin(a) * 0.18,
     );
   }
-  addCircle(ctx, cx, cz, 3.75, 1.1);
+  addCircle(ctx, cx, cz, 3.75 * s, 1.1);
 
-  /* ---- bandstand, north east corner */
+  /* ---- bandstand, north east corner (only where there is room for it) */
+  if (side >= 27) {
   const gx = x1 - 6.4;
   const gz = z0 + 7.4;
   const gr = 2.7;
@@ -439,6 +444,30 @@ function buildPark(buckets: Buckets, ctx: WorldContext, block: Block, rand: () =
   }
   fb.box(0.26, 0.5, 0.26, gx, y + apex + 0.2, gz, C.iron);
   addCircle(ctx, gx, gz, gr + 0.2, 3.2);
+  }
+
+  /* ---- pocket park kiosk for the shallow seaside green */
+  if (side < 27) {
+    const kx = cx - 1.2;
+    const kz = z1 - 3.5;
+    fb.box(3.4, 0.92, 2.0, kx, y + 0.46, kz, C.timber);
+    fb.box(3.6, 0.08, 2.2, kx, y + 0.96, kz, C.stoneLight);
+    for (const dx of [-1.55, 1.55]) {
+      for (const dz of [-0.85, 0.85]) {
+        fb.box(0.1, 2.45, 0.1, kx + dx, y + 1.22, kz + dz, C.timberDark);
+      }
+    }
+    for (let i = 0; i < 3; i++) {
+      buckets.cloth.box(3.3, 0.06, 0.6, kx, y + 2.48, kz - 0.62 + i * 0.62, i % 2 === 0 ? C.cream : C.red);
+    }
+    fb.box(3.5, 0.34, 0.1, kx, y + 2.2, kz - 0.98, C.cream);
+    addBox(ctx, kx, kz, 1.8, 1.1, 0, 2.7);
+    // a row of benches looking through the palms at the water
+    for (const bx of [kx + 4.4, kx + 7.6]) {
+      bench(buckets, bx, kz, 0, C.timber);
+      addBox(ctx, bx, kz, 1.05, 0.3, 0, 0.9);
+    }
+  }
 
   /* ---- hedges and railings around the lawn */
   const hedge = (hx: number, hz: number, w: number, d: number) => {
@@ -497,20 +526,20 @@ function buildPark(buckets: Buckets, ctx: WorldContext, block: Block, rand: () =
       buckets.ground.box(s, 0.18 + rand() * 0.2, s, fx, y + 0.48, fz, cols[Math.floor(rand() * 4)]);
     }
   };
-  bedAt(cx - 7.6, cz - 4.4, 4.2, 1.6);
-  bedAt(cx + 7.6, cz - 4.4, 4.2, 1.6);
-  bedAt(cx - 7.6, cz + 4.4, 4.2, 1.6);
-  bedAt(cx + 7.6, cz + 4.4, 4.2, 1.6);
+  bedAt(cx - 7.6 * s, cz - 4.4 * s, 4.2 * s, 1.6 * s);
+  bedAt(cx + 7.6 * s, cz - 4.4 * s, 4.2 * s, 1.6 * s);
+  bedAt(cx - 7.6 * s, cz + 4.4 * s, 4.2 * s, 1.6 * s);
+  bedAt(cx + 7.6 * s, cz + 4.4 * s, 4.2 * s, 1.6 * s);
 
   /* ---- furniture */
-  bench(buckets, cx - 4.2, cz - 6.1, Math.PI, C.timber);
-  bench(buckets, cx + 4.2, cz - 6.1, Math.PI, C.timber);
-  bench(buckets, cx - 4.2, cz + 6.1, 0, C.timber);
-  bench(buckets, cx + 4.2, cz + 6.1, 0, C.timber);
-  addBox(ctx, cx - 4.2, cz - 6.1, 1.05, 0.3, Math.PI, 0.9);
-  addBox(ctx, cx + 4.2, cz - 6.1, 1.05, 0.3, Math.PI, 0.9);
-  addBox(ctx, cx - 4.2, cz + 6.1, 1.05, 0.3, 0, 0.9);
-  addBox(ctx, cx + 4.2, cz + 6.1, 1.05, 0.3, 0, 0.9);
+  bench(buckets, cx - 4.2 * s, cz - 6.1 * s, Math.PI, C.timber);
+  bench(buckets, cx + 4.2 * s, cz - 6.1 * s, Math.PI, C.timber);
+  bench(buckets, cx - 4.2 * s, cz + 6.1 * s, 0, C.timber);
+  bench(buckets, cx + 4.2 * s, cz + 6.1 * s, 0, C.timber);
+  addBox(ctx, cx - 4.2 * s, cz - 6.1 * s, 1.05, 0.3, Math.PI, 0.9);
+  addBox(ctx, cx + 4.2 * s, cz - 6.1 * s, 1.05, 0.3, Math.PI, 0.9);
+  addBox(ctx, cx - 4.2 * s, cz + 6.1 * s, 1.05, 0.3, 0, 0.9);
+  addBox(ctx, cx + 4.2 * s, cz + 6.1 * s, 1.05, 0.3, 0, 0.9);
 
   bin(buckets, x0 + 2.6, z0 + 2.2);
   bin(buckets, x1 - 2.6, z1 - 2.2);
@@ -745,6 +774,31 @@ function buildCourtyard(buckets: Buckets, ctx: WorldContext, block: Block, rand:
     buckets.wall.box(1.15, 2.15, 0.14, 0, 1.08, 0, 0x4c4a42, 0, 0, 0, m);
     buckets.wall.box(1.3, 2.3, 0.1, 0, 1.15, -0.06, C.concreteDark, 0, 0, 0, m);
     buckets.wall.box(0.12, 0.12, 0.1, 0.4, 1.05, 0.1, 0xb9b3a4, 0, 0, 0, m);
+  }
+
+  /* ---- back-lane garages and workshops: cheap sheds that make the block
+     interior read as a working neighbourhood instead of a paved void. */
+  if (block.kind !== 'residential') {
+    let sheds = 0;
+    for (let attempt = 0; attempt < 30 && sheds < 3; attempt++) {
+      const gw = 4.4;
+      const gd = 3.2;
+      const gx = block.x0 + 3 + rand() * (block.x1 - block.x0 - 6);
+      const gz = block.z0 + 3 + rand() * (block.z1 - block.z0 - 6);
+      if (!free(block, gx, gz, 3.4)) continue;
+      const rot = rand() < 0.5 ? 0 : Math.PI;
+      const base = new THREE.Matrix4().makeRotationY(rot).setPosition(gx, y, gz);
+      buckets.wall.box(gw, 2.55, gd, 0, 1.27, 0, C.concrete, 0, 0, 0, base);
+      buckets.wall.box(gw + 0.24, 0.14, gd + 0.24, 0, 2.62, 0, C.concreteDark, 0, 0, 0, base);
+      buckets.ground.box(gw - 0.4, 0.03, gd + 0.04, 0, 0.02, 0.18, C.asphalt, 0, 0, 0, base);
+      buckets.wall.box(gw - 0.9, 1.9, 0.08, 0, 0.98, gd / 2 + 0.02, 0x6a6d68, 0, 0, 0, base);
+      for (let s = 0; s < 6; s++) {
+        buckets.wall.box(gw - 1.0, 0.03, 0.03, 0, 0.25 + s * 0.31, gd / 2 + 0.07, 0x9a958a, 0, 0, 0, base);
+      }
+      buckets.wall.box(0.7, 0.5, 0.06, gw * 0.34, 1.95, gd / 2 + 0.02, C.iron, 0, 0, 0, base);
+      addBox(ctx, gx, gz, gw / 2 + 0.15, gd / 2 + 0.15, rot, 2.9);
+      sheds++;
+    }
   }
 }
 

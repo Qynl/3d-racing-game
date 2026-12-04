@@ -33,8 +33,8 @@ const GALV = 0x9aa3a2;
 const WHITE_WALL = 0xf1ebdd;
 const CHURCH_ROOF = 0x4f6157;
 
-const CHURCH = { x: -96, z: -56 } as const;
-const TOWER = { x: 85, z: -46 } as const;
+const CHURCH = { x: -104, z: -124 } as const;
+const TOWER = { x: 96, z: -132 } as const;
 
 interface Lot {
   x: number;
@@ -96,15 +96,15 @@ function dist(a: { x: number; z: number }, b: { x: number; z: number }): number 
 // The hillside lane now stays behind the city: the flat platform owns everything from
 // z = -26 south, so the old switchback that ran down Main Street is gone.
 const LANE_PATH: Array<[number, number]> = [
-  [-146, -38],
-  [-108, -42],
-  [-72, -46],
-  [-34, -50],
-  [4, -52],
-  [42, -48],
-  [78, -44],
-  [112, -50],
-  [140, -62],
+  [-170, -104],
+  [-132, -112],
+  [-90, -106],
+  [-48, -114],
+  [-6, -108],
+  [36, -116],
+  [78, -110],
+  [120, -118],
+  [162, -108],
 ];
 
 function laneDistance(x: number, z: number): number {
@@ -131,8 +131,8 @@ function planLots(hf: Heightfield, rng: () => number): Lot[] {
   const minSpacing = 13.5;
 
   for (let attempt = 0; attempt < 4200 && lots.length < wanted; attempt++) {
-    const x = -158 + rng() * 316;
-    const z = -96 + rng() * 58;
+    const x = -160 + rng() * 320;
+    const z = -160 + rng() * 58;
     if (isCity(x, z)) continue;
 
     const h = hf.heightAt(x, z);
@@ -628,8 +628,10 @@ export function buildHillside(ctx: WorldContext): WorldModule {
   const buckets = new Buckets();
   emitLane(buckets, hf, rng);
 
-  for (const x of [-118, -66, -6, 46, 104]) {
-    emitStairs(buckets, hf, x, -44, -28);
+  // Stairs come down the cut bank from the lane to the city's north green strip,
+  // landing between the avenues so nobody walks out into a junction.
+  for (const x of [-120, -72, -24, 24, 72, 120]) {
+    emitStairs(buckets, hf, x, -104, -86);
   }
 
   const lots = planLots(hf, rng);

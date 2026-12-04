@@ -9,6 +9,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GRADE, type QualityTier } from '../config';
+import { attachPerf, type PerfHandle } from './perf';
 
 const GradeShader = {
   uniforms: {
@@ -127,6 +128,22 @@ export function createPostFX(
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
 
+  // The profiler rides along with the render stack: it has the renderer, the scene
+  // and the camera here, so no game-loop code has to know about it. `?stats=1` opens
+  // the overlay and F3 toggles it; `window.__covePerf` is always available.
+  const perf: PerfHandle = attachPerf(renderer, scene, camera, {
+    adaptive: true,
+    setBloom: (on) => {
+      if (bloom) bloom.enabled = on;
+    },
+    onPixelRatio: (ratio) => {
+      composer.setPixelRatio(ratio);
+      const size = renderer.getSize(new THREE.Vector2());
+      composer.setSize(size.x, size.y);
+      bloom?.setSize(size.x * 0.5, size.y * 0.5);
+    },
+  });
+
   let time = 0;
 
   return {
@@ -134,7 +151,9 @@ export function createPostFX(
     render(dt: number) {
       time += dt;
       grade.uniforms.uTime.value = time;
+      const t0 = performance.now();
       composer.render(dt);
+      perf.noteRender(performance.now() - t0);
     },
     setSize(width: number, height: number) {
       composer.setPixelRatio(renderer.getPixelRatio());

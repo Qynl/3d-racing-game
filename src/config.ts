@@ -100,7 +100,7 @@ export function pickQuality(): QualityTier {
   if (lowPower) {
     return {
       name: 'medium',
-      terrainSegments: 320,
+      terrainSegments: 224,
       pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
       shadows: true,
       shadowMapSize: 2048,
@@ -115,7 +115,9 @@ export function pickQuality(): QualityTier {
 
   return {
     name: 'high',
-    terrainSegments: 320,
+    // 256² still samples the heightfield every 3 m; the old 320² spent another
+    // 74k triangles on a surface whose detail comes from its textures.
+    terrainSegments: 256,
     pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
     shadows: true,
     shadowMapSize: 2048,

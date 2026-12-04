@@ -938,6 +938,15 @@ export function emitCityBuilding(
     civicEntrance(b, w, d, spec, base, rng);
   } else {
     shopFront(b, w, d, spec, base, rng);
+    // Corner sites get a chamfered glass corner: the one shopfront detail that
+    // still reads at speed and stops every corner building looking like a box.
+    if (spec.kind === 'corner' && w > 9) {
+      const kx = w / 2 - 0.62;
+      const kz = d / 2 - 0.62;
+      b.wall.box(2.3, groundH - 0.25, 0.3, kx, (groundH - 0.25) / 2, kz, shade(spec.wall, 0.94), 0, Math.PI / 4, 0, base);
+      b.glass.box(1.6, 2.45, 0.1, kx + 0.12, 1.95, kz + 0.12, spec.glass, 0, Math.PI / 4, 0, base);
+      b.wall.box(0.14, 2.7, 0.14, kx + 0.32, 1.45, kz + 0.32, spec.trim, 0, Math.PI / 4, 0, base);
+    }
   }
 
   // upper floors
@@ -1069,6 +1078,23 @@ export function emitCityBuilding(
   lettering(b.wall, panelW * 0.6, 0.16, 0, pTop + pH + 0.32, d / 2 + 0.06, shade(spec.trim, 0.62), base, rng);
   // roof deck
   b.roof.box(w - 0.3, 0.08, d - 0.3, 0, pTop + 0.02, 0, spec.roof, 0, 0, 0, base);
+
+  // Landmark towers get a lit crown and a rooftop sign frame that can be read all
+  // the way down the avenue, so the skyline has more than one silhouette.
+  if (floors >= 7) {
+    b.wall.box(w + 0.12, 0.62, d + 0.12, 0, wallTop - 0.6, 0, spec.accent, 0, 0, 0, base);
+    b.wall.box(w + 0.24, 0.12, d + 0.24, 0, wallTop - 0.92, 0, shade(spec.trim, 1.04), 0, 0, 0, base);
+    const signW = Math.min(6.4, w * 0.72);
+    const legH = 2.2;
+    for (const sx of [-1, 1] as const) {
+      b.wall.box(0.16, legH + 2.4, 0.16, sx * signW * 0.4, pTop + pH + (legH + 2.4) / 2, -0.25, 0x3a3f3d, 0, 0, 0, base);
+    }
+    b.wall.box(signW, 2.35, 0.26, 0, pTop + pH + legH + 1.15, -0.25, shade(spec.wall, 0.78), 0, 0, 0, base);
+    b.wall.box(signW - 0.22, 2.1, 0.06, 0, pTop + pH + legH + 1.15, -0.1, shade(spec.accent, 1.12), 0, 0, 0, base);
+    lettering(b.wall, signW * 0.6, 0.42, 0, pTop + pH + legH + 1.15, 0.0, 0xf6eeda, base, rng);
+    b.wall.box(0.12, 2.4, 0.12, 0, pTop + pH + 1.2, -d * 0.22, 0x8a8f8b, 0, 0, 0, base);
+    b.wall.box(0.3, 0.16, 0.3, 0, pTop + pH + 2.4, -d * 0.22, 0xb8543f, 0, 0, 0, base);
+  }
 
   roofGear(b, w, d, pTop + 0.02, spec, base, rng);
 

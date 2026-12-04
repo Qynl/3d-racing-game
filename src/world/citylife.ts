@@ -970,6 +970,63 @@ function shuffled<T>(rand: Rand, list: readonly T[]): T[] {
 
 /* --------------------------------------------------------------------- build */
 
+/* ---------------------------------------------------------------- street acts */
+
+/** A busker's pitch: amp, open case, mic stand and a stool. */
+function buskerSetup(
+  buckets: Buckets,
+  ctx: WorldContext,
+  x: number,
+  z: number,
+  ry: number,
+): void {
+  const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, WALK, z);
+  box(buckets.wall, m, 0.5, 0.44, 0.34, -0.5, 0.22, 0.1, 0x2a2a28);
+  box(buckets.wall, m, 0.4, 0.06, 0.3, -0.5, 0.45, 0.12, 0x1c1c1b);
+  box(buckets.wall, m, 0.62, 0.12, 0.36, 0.7, 0.07, 0.3, 0xb8543f);
+  box(buckets.wall, m, 0.56, 0.04, 0.3, 0.7, 0.14, 0.3, 0x6b4b2f);
+  box(buckets.wall, m, 0.05, 1.5, 0.05, 0.2, 0.75, -0.35, 0x2b2b29);
+  box(buckets.wall, m, 0.14, 0.2, 0.1, 0.2, 1.5, -0.35, 0x33332f);
+  box(buckets.wall, m, 0.34, 0.42, 0.34, -0.05, 0.21, -0.8, 0x3d4a48);
+  box(buckets.glass, m, 0.12, 0.24, 0.12, 1.0, 0.12, 0.5, 0x63bcc2);
+  ctx.colliders.push({ x, z, r: 0.85, h: 1.6 } satisfies Collider);
+}
+
+/** A striped beach kiosk for the promenade, built on the paving at `y`. */
+function beachKiosk(
+  buckets: Buckets,
+  ctx: WorldContext,
+  x: number,
+  z: number,
+  y: number,
+): void {
+  const m = new THREE.Matrix4().setPosition(x, y, z);
+  box(buckets.wall, m, 2.8, 1.0, 1.5, 0, 0.5, 0, 0x9a7a52);
+  box(buckets.wall, m, 3.0, 0.09, 1.7, 0, 1.02, 0, 0xe9dcc1);
+  for (const dx of [-1.25, 1.25]) {
+    for (const dz of [-0.6, 0.6]) {
+      box(buckets.wall, m, 0.09, 2.3, 0.09, dx, 1.15, dz, 0x6b5336);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    box(
+      buckets.cloth,
+      m,
+      2.9,
+      0.05,
+      0.36,
+      0,
+      2.28,
+      -0.55 + i * 0.36,
+      i % 2 === 0 ? 0xe9dcc1 : 0x2f8f8a,
+    );
+  }
+  box(buckets.wall, m, 2.9, 0.3, 0.08, 0, 2.05, 0.8, 0xe9dcc1);
+  box(buckets.wall, m, 0.5, 0.7, 0.06, -1.6, 0.36, 0.5, 0x2b2b26);
+  box(buckets.wall, m, 0.7, 0.5, 0.5, 1.7, 0.25, 0.3, 0xa87c4e);
+  ctx.colliders.push({ x, z, r: 1.5, h: 2.4 } satisfies Collider);
+}
+
 export function buildCityLife(ctx: WorldContext): WorldModule {
   const rand = ctx.rng;
   const buckets = new Buckets();
@@ -980,10 +1037,10 @@ export function buildCityLife(ctx: WorldContext): WorldModule {
   /* ------------------------------------------------- murals and ghost signs */
   let murals = 0;
   for (const lot of lots) {
-    if (murals >= 9) break;
+    if (murals >= 18) break;
     if (!sidewalkInFront(lot)) continue;
     for (const side of [-1, 1] as const) {
-      if (murals >= 9) break;
+      if (murals >= 18) break;
       const m = lotBase(lot);
       const probe = worldOf(m, side * (lot.w / 2 + 1.7), 0);
       if (inLot(probe.x, probe.z, 0.4)) continue;
@@ -1008,7 +1065,7 @@ export function buildCityLife(ctx: WorldContext): WorldModule {
   /* --------------------------------------------- faded bands over the shops */
   let bands = 0;
   for (const lot of lots) {
-    if (bands >= 3) break;
+    if (bands >= 6) break;
     if (lot.floors < 2 || lot.d < 8) continue;
     if (!sidewalkInFront(lot)) continue;
     for (const side of [-1, 1] as const) {
@@ -1024,7 +1081,7 @@ export function buildCityLife(ctx: WorldContext): WorldModule {
   /* ---------------------------------------------------------- café spill-out */
   let cafes = 0;
   for (const lot of lots) {
-    if (cafes >= 4) break;
+    if (cafes >= 10) break;
     if (lot.kind === 'corner' || lot.w < 8.5 || lot.d < 7) continue;
     if (!sidewalkInFront(lot)) continue;
     if (cafeCluster(buckets, ctx, lot, rand)) {
@@ -1043,7 +1100,7 @@ export function buildCityLife(ctx: WorldContext): WorldModule {
   ] as const;
   let stalls = 0;
   for (const lot of lots) {
-    if (stalls >= traders.length) break;
+    if (stalls >= 12) break;
     if (lot.w < 7 || lot.d < 6.5) continue;
     if (!sidewalkInFront(lot)) continue;
     const m = lotBase(lot);
@@ -1053,7 +1110,7 @@ export function buildCityLife(ctx: WorldContext): WorldModule {
     if (!canPlace(ctx, p.x, p.z, 1.15)) continue;
     // The lot base already turns local +Z toward the street, so the cart faces out.
     const fm = frame(lotBase(lot), 0.2, localZ);
-    traders[stalls](buckets, fm, rand);
+    traders[stalls % traders.length](buckets, fm, rand);
     ctx.colliders.push({ x: p.x, z: p.z, r: 1.05, h: 2.4 } satisfies Collider);
     reserve(p.x, p.z, 1.2);
     // a chalkboard and a crate beside the pitch belong to the cart
@@ -1067,23 +1124,23 @@ export function buildCityLife(ctx: WorldContext): WorldModule {
   let ladders = 0;
   let windowBoxes = 0;
   for (const lot of lots) {
-    if (acs >= 6 && ladders >= 3 && windowBoxes >= 6) break;
+    if (acs >= 10 && ladders >= 6 && windowBoxes >= 10) break;
     if (!sidewalkInFront(lot)) continue;
     const m = lotBase(lot);
     for (const side of [-1, 1] as const) {
       const probe = worldOf(m, side * (lot.w / 2 + 1.7), 0);
       if (inLot(probe.x, probe.z, 0.5)) continue;
       const x = side * (lot.w / 2 + 0.02);
-      if (acs < 6 && rand() < 0.55) {
+      if (acs < 10 && rand() < 0.55) {
         acUnit(buckets, m, x, 3.35, -lot.d * 0.12, side);
         acs++;
       }
-      if (ladders < 3 && lot.floors >= 2 && rand() < 0.3) {
+      if (ladders < 6 && lot.floors >= 2 && rand() < 0.3) {
         const top = 3.75 + (lot.floors - 1) * 3.25 + 0.9;
         ladder(buckets, m, x, -lot.d / 2 + 1.1, top, side);
         ladders++;
       }
-      if (windowBoxes < 6 && lot.floors >= 2 && rand() < 0.4) {
+      if (windowBoxes < 10 && lot.floors >= 2 && rand() < 0.4) {
         box(buckets.wall, m, 0.16, 0.18, 0.72, x + side * 0.08, 4.62, -lot.d * 0.1, 0x9a7648);
         for (let i = 0; i < 5; i++) {
           box(
@@ -1107,7 +1164,7 @@ export function buildCityLife(ctx: WorldContext): WorldModule {
   // A couple of doorways get potted palms.
   let pots = 0;
   for (const lot of lots) {
-    if (pots >= 8) break;
+    if (pots >= 18) break;
     if (!sidewalkInFront(lot) || lot.w < 7) continue;
     const m = lotBase(lot);
     const x = lot.w / 2 - 0.65;
@@ -1121,17 +1178,16 @@ export function buildCityLife(ctx: WorldContext): WorldModule {
   }
 
   /* ------------------------------------------------------------ ground detail */
-  const park = BLOCKS.find((b) => b.kind === 'park');
-  if (park) {
-    hopscotch(buckets, park.x0 + 3, park.z0 - 1.6);
-    petals(buckets, park.x1 - 9, park.z1 + 1.5, rand, 18);
-    puddle(buckets, park.x0 + 5, park.z1 + 1.35, rand);
+  for (const park of BLOCKS.filter((b) => b.kind === 'park')) {
+    if (!onRoad(park.x0 + 3, park.z0 - 1.6, 0.2)) hopscotch(buckets, park.x0 + 3, park.z0 - 1.6);
+    if (onSidewalk(park.x1 - 9, park.z1 + 1.5, 0.2)) petals(buckets, park.x1 - 9, park.z1 + 1.5, rand, 18);
+    if (onSidewalk(park.x0 + 5, park.z1 + 1.35, 0.2)) puddle(buckets, park.x0 + 5, park.z1 + 1.35, rand);
   }
 
   // Puddles and petals near the café / market pitches, on the paving only.
   const dressing: Array<{ x: number; z: number }> = [];
   for (const lot of lots) {
-    if (dressing.length >= 5) break;
+    if (dressing.length >= 10) break;
     if (!sidewalkInFront(lot)) continue;
     const m = lotBase(lot);
     const p = worldOf(m, -lot.w / 2 + 0.9, lot.d / 2 + 2.2);
@@ -1144,11 +1200,60 @@ export function buildCityLife(ctx: WorldContext): WorldModule {
     counts.details++;
   }
 
+  /* --------------------------------------------------- promenade and park trade */
+  for (const [kx, kz] of [
+    [-130, 95.0],
+    [-80, 95.0],
+    [20, 95.0],
+    [130, 95.0],
+  ] as const) {
+    if (onRoad(kx, kz, 0.4)) continue;
+    let clash = false;
+    for (const c of ctx.colliders) {
+      if (!c.box && Math.hypot(c.x - kx, c.z - kz) < c.r + 2.2) {
+        clash = true;
+        break;
+      }
+    }
+    if (clash) continue;
+    beachKiosk(buckets, ctx, kx, kz, 4.36);
+    reserve(kx, kz, 2.4);
+    counts.stalls++;
+  }
+
+  // Market pitches on the paving in front of both parks.
+  for (const park of BLOCKS.filter((b) => b.kind === 'park')) {
+    for (const px of [park.x0 + 7, park.x1 - 7]) {
+      const pz = park.z1 + 1.4;
+      if (!canPlace(ctx, px, pz, 1.2)) continue;
+      const fm = frame(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(px, WALK, pz), 0, 0);
+      (stalls % 2 === 0 ? fruitStand : flowerStall)(buckets, fm, rand);
+      ctx.colliders.push({ x: px, z: pz, r: 1.0, h: 2.2 } satisfies Collider);
+      reserve(px, pz, 1.3);
+      stalls++;
+      counts.stalls++;
+    }
+  }
+
+  // Buskers on the sunniest corners of Main Street and Ocean Drive.
+  for (const [bx, bz, bry] of [
+    [-30, 54.3, Math.PI],
+    [30, 41.7, 0],
+    [-76, 91.9, Math.PI],
+    [64, 76.1, 0],
+  ] as const) {
+    if (!canPlace(ctx, bx, bz, 1.0)) continue;
+    buskerSetup(buckets, ctx, bx, bz, bry);
+    reserve(bx, bz, 1.1);
+    counts.details++;
+  }
+
   // Storm drains sit on the paving at the kerb line of three boulevards.
   for (const road of ROADS.filter((r) => r.kind === 'ocean' || r.kind === 'main')) {
     for (const side of [-1, 1] as const) {
-      for (let i = 0; i < 5; i++) {
-        const x = -104 + i * 52 + (rand() - 0.5) * 9;
+      const span = road.to - road.from - 36;
+      for (let i = 0; i < 8; i++) {
+        const x = road.from + 18 + i * (span / 7) + (rand() - 0.5) * 9;
         if (nearJunction(x, road.center + side * (road.width / 2 + 0.3), 4)) continue;
         stormDrain(
           buckets,

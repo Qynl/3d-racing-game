@@ -5,7 +5,8 @@
  * and every Y is sampled from the live heightfield so it survives a terrain reshape.
  */
 import * as THREE from 'three';
-import { PALETTE } from '../config';
+import { PALETTE, SEA_LEVEL } from '../config';
+import { CITY_BOUNDS } from './cityplan';
 import { mulberry32 } from '../engine/noise';
 import type { Heightfield } from './heightfield';
 import type { Collider, WorldContext, WorldModule } from './types';
@@ -301,23 +302,29 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
 
   /* ------------------------------------------------------------ boardwalk */
   const BW_Z = 106.4;
-  for (let x = -128; x <= 128; x += 0.34) {
+  const BW_FROM = CITY_BOUNDS.x0 + 5;
+  const BW_TO = CITY_BOUNDS.x1 - 5;
+  const bwDry = (x: number, z: number): boolean => hAt(x, z) > SEA_LEVEL + 0.24;
+  for (let x = BW_FROM; x <= BW_TO; x += 0.34) {
     const z = BW_Z + Math.sin(x * 0.021) * 0.7;
     const h = hAt(x, z);
+    if (!bwDry(x, z)) continue;
     const tilt = Math.atan2(hAt(x + 0.6, z) - hAt(x - 0.6, z), 1.2);
     const shade = 0.88 + rng() * 0.24;
     const col = new THREE.Color(C.paintCream).multiplyScalar(shade).getHex();
     kit.box(0.3, 0.075, 2.7, col, x, h + 0.1, z, 0, 0, tilt);
   }
   // stringers, posts and the rope fence on the landward side
-  for (let x = -128; x <= 128; x += 2.6) {
+  for (let x = BW_FROM; x <= BW_TO; x += 2.6) {
     const z = BW_Z + Math.sin(x * 0.021) * 0.7;
+    if (!bwDry(x, z) || !bwDry(x + 2.6, z)) continue;
     const h = hAt(x, z);
     kit.box(2.6, 0.14, 0.16, C.timberDark, x + 1.3, h + 0.02, z - 0.95);
     kit.box(2.6, 0.14, 0.16, C.timberDark, x + 1.3, h + 0.02, z + 0.95);
   }
-  for (let x = -127; x <= 127; x += 4.2) {
+  for (let x = BW_FROM; x <= BW_TO; x += 4.2) {
     const z = BW_Z - 1.55;
+    if (!bwDry(x, z)) continue;
     const h = hAt(x, z);
     kit.cyl(0.075, 0.09, 1.05, C.timber, x, h + 0.5, z);
     kit.sphere(0.085, C.timberDark, x, h + 1.03, z);
@@ -559,9 +566,10 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
   }
 
   /* ----------------------------------------------------- bollards at car park */
-  for (let x = -122; x <= 122; x += 12) {
+  for (let x = CITY_BOUNDS.x0 + 6; x <= CITY_BOUNDS.x1 - 6; x += 12) {
     const z = 100.6;
     const g = hAt(x, z);
+    if (g < SEA_LEVEL + 0.2) continue;
     kit.cyl(0.12, 0.14, 0.75, C.timber, x, g + 0.36, z);
     kit.sphere(0.14, C.timberDark, x, g + 0.74, z, 0.7);
     colliders.push({ x, z, r: 0.16, h: 0.8 });
@@ -618,6 +626,168 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
     board.position.set(-40.2, g + 1.3, z + 2.24);
     board.rotation.y = 0.04;
     group.add(board);
+  }
+
+  /* ------------------------------------------------ beach dressing, full width */
+  {
+    const beachOk = (x: number, z: number): boolean => hAt(x, z) > SEA_LEVEL + 0.3;
+    const sandLine = (x: number, targetH: number, back: number): number =>
+      Math.max(101.4, sandZ(x, targetH) - back);
+
+    /** One parasol plus the lounger and towel that belong to it. */
+    const seat = (x: number, z: number, tintCol: number, stripe: number): void => {
+      if (!beachOk(x, z)) return;
+      const g = hAt(x, z);
+      const lean = (rng() - 0.5) * 0.16;
+      kit.cyl(0.045, 0.055, 2.05, C.paintWhite, x, g + 1.02, z, lean, 0, lean * 0.5);
+      const topY = g + 2.12;
+      const edgeY = g + 1.74;
+      const radius = 1.8;
+      for (let s = 0; s < 10; s++) {
+        const a0 = (s / 10) * Math.PI * 2;
+        const a1 = ((s + 1) / 10) * Math.PI * 2;
+        const x0 = x + Math.cos(a0) * radius + lean * 0.8;
+        const z0 = z + Math.sin(a0) * radius;
+        const x1 = x + Math.cos(a1) * radius + lean * 0.8;
+        const z1 = z + Math.sin(a1) * radius;
+        const panel = s % 2 === 0 ? tintCol : stripe;
+        kit.tri(x, topY, z, x0, edgeY, z0, x1, edgeY, z1, panel);
+        kit.tri(x, topY, z, x1, edgeY, z1, x0, edgeY, z0, C.timberDark);
+        kit.tri(x0, edgeY, z0, x1, edgeY, z1, x1, edgeY - 0.16, z1, panel);
+        kit.tri(x0, edgeY, z0, x1, edgeY - 0.16, z1, x0, edgeY - 0.16, z0, panel);
+      }
+      kit.sphere(0.07, C.timberDark, x, topY + 0.13, z);
+      colliders.push({ x, z, r: 0.14, h: 2.1 });
+
+      const lx = x + 1.55;
+      const lz = z + 0.55;
+      if (beachOk(lx, lz)) {
+        const lg = hAt(lx, lz);
+        kit.box(0.62, 0.07, 1.7, C.timberLight, lx, lg + 0.36, lz, -0.06, 0, 0);
+        kit.box(0.62, 0.07, 0.75, C.timberLight, lx, lg + 0.62, lz - 1.05, -0.55, 0, 0);
+        for (const sx of [-0.26, 0.26]) {
+          kit.box(0.06, 0.34, 0.06, C.metal, lx + sx, lg + 0.18, lz + 0.7);
+          kit.box(0.06, 0.34, 0.06, C.metal, lx + sx, lg + 0.18, lz - 0.7);
+        }
+        kit.box(0.58, 0.05, 1.6, stripe, lx, lg + 0.41, lz);
+      }
+    };
+
+    // A second and third row of parasols, spaced along the whole bay.
+    const palettes: Array<[number, number]> = [
+      [C.coral, C.paintCream],
+      [C.teal, C.canvasCream],
+      [C.canvasCream, C.coral],
+      [C.tealLight, C.paintCream],
+      [C.sage, C.canvasCream],
+      [C.coralLight, C.teal],
+    ];
+    for (let x = CITY_BOUNDS.x0 + 12; x <= CITY_BOUNDS.x1 - 12; x += 17) {
+      const jitter = (rng() - 0.5) * 7;
+      const z = sandLine(x + jitter, 1.5, 7);
+      const pair = palettes[Math.abs(Math.round(x / 21)) % palettes.length];
+      seat(x + jitter, z, pair[0], pair[1]);
+      if (rng() < 0.55) {
+        const x2 = x + jitter + 4.6;
+        const z2 = z + (rng() - 0.5) * 5;
+        seat(x2, z2, pair[1], pair[0]);
+      }
+    }
+
+    // Compact lifeguard towers at the quiet ends of the bay.
+    const tower = (x: number): void => {
+      const z = sandLine(x, 1.7, 6);
+      if (!beachOk(x, z)) return;
+      const g = hAt(x, z);
+      const deckY = g + 1.95;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) kit.cyl(0.09, 0.11, 2.1, C.timber, x + sx * 1.1, g + 1.05, z + sz * 0.9);
+      }
+      kit.box(2.6, 0.14, 2.1, C.timberLight, x, deckY, z);
+      kit.box(2.0, 1.35, 1.6, C.paintCream, x, deckY + 0.7, z);
+      kit.box(0.62, 0.72, 0.06, C.teal, x + 0.3, deckY + 0.55, z + 0.82);
+      kit.cone(1.85, 0.62, C.coral, x, deckY + 1.7, z, Math.PI / 4);
+      for (const sz of [-1, 1]) kit.box(2.5, 0.06, 0.06, C.paintWhite, x, deckY + 0.66, z + sz * 0.98);
+      kit.cyl(0.04, 0.04, 2.6, C.paintWhite, x - 1.2, deckY + 2.1, z - 0.8);
+      kit.box(0.62, 0.36, 0.03, C.orange, x - 0.9, deckY + 3.2, z - 0.8);
+      addBox(x, z, 1.35, 1.15, 0, 3.1);
+    };
+    tower(-98);
+    tower(138);
+
+    // Dune grass along the back of the beach, so the sand edge is not a hard seam.
+    for (let i = 0; i < 120; i++) {
+      const x = CITY_BOUNDS.x0 + 8 + rng() * (CITY_BOUNDS.x1 - CITY_BOUNDS.x0 - 16);
+      const z = 100.9 + rng() * 2.6;
+      const g = hAt(x, z);
+      if (g < SEA_LEVEL + 0.3) continue;
+      const blades = 5 + Math.floor(rng() * 4);
+      const green = rng() < 0.5 ? C.sage : 0x9aa06a;
+      for (let b = 0; b < blades; b++) {
+        const bx = x + (rng() - 0.5) * 1.1;
+        const bz = z + (rng() - 0.5) * 1.1;
+        const h = 0.35 + rng() * 0.55;
+        kit.box(0.026, h, 0.026, green, bx, g + h / 2, bz, (rng() - 0.5) * 0.3, 0, (rng() - 0.5) * 0.35);
+      }
+    }
+
+    // Paths down to the water from the promenade.
+    for (const px of [-148, -112, 32, 74, 118, 158]) {
+      const zStart = 99.4;
+      const zEnd = 106.2;
+      for (let z = zStart; z < zEnd; z += 0.62) {
+        const g = hAt(px, z + 0.3);
+        if (g < SEA_LEVEL + 0.2) break;
+        kit.box(2.4, 0.07, 0.56, C.paintCream, px, g + 0.06, z + 0.3, 0, 0, Math.atan2(hAt(px + 0.6, z) - hAt(px - 0.6, z), 1.2));
+      }
+    }
+
+    // Low dune lights along the promenade edge.
+    for (let x = CITY_BOUNDS.x0 + 10; x <= CITY_BOUNDS.x1 - 10; x += 26) {
+      const z = 100.9;
+      const g = hAt(x, z);
+      if (g < SEA_LEVEL + 0.2) continue;
+      kit.cyl(0.05, 0.06, 2.1, C.timberDark, x, g + 1.05, z);
+      kit.box(0.18, 0.3, 0.18, 0xfff0c8, x, g + 2.2, z);
+      kit.box(0.24, 0.06, 0.24, C.metal, x, g + 2.38, z);
+    }
+
+    // Driftwood and shells at the waterline.
+    for (let i = 0; i < 14; i++) {
+      const x = CITY_BOUNDS.x0 + 10 + rng() * (CITY_BOUNDS.x1 - CITY_BOUNDS.x0 - 20);
+      const z = 112 + rng() * 10;
+      const g = hAt(x, z);
+      if (g < SEA_LEVEL + 0.12) continue;
+      if (rng() < 0.55) {
+        const len = 1.2 + rng() * 2.4;
+        kit.cyl(0.09, 0.13, len, 0x8a7358, x, g + 0.11, z, 0, rng() * Math.PI, Math.PI / 2);
+        kit.cyl(0.06, 0.08, len * 0.4, 0x9c8365, x + len * 0.25, g + 0.18, z + 0.15, 0, rng() * Math.PI, Math.PI / 2 + 0.3);
+      } else {
+        for (let s = 0; s < 5; s++) {
+          kit.sphere(0.07 + rng() * 0.05, rng() < 0.5 ? C.paintCream : C.coralLight, x + (rng() - 0.5) * 1.2, g + 0.03, z + (rng() - 0.5) * 1.2, 0.5);
+        }
+      }
+    }
+
+    // Second volleyball court on the quiet side.
+    {
+      const x = -78;
+      const z = sandLine(x, 1.6, 10);
+      if (beachOk(x, z)) {
+        const g = hAt(x, z);
+        for (const sx of [-4, 4]) {
+          kit.cyl(0.07, 0.09, 2.55, C.timber, x + sx, g + 1.28, z);
+          kit.sphere(0.09, C.timberDark, x + sx, g + 2.55, z);
+          colliders.push({ x: x + sx, z, r: 0.14, h: 2.6 });
+        }
+        const net = new THREE.Mesh(new THREE.PlaneGeometry(8, 0.95), netMaterial());
+        net.position.set(x, g + 2.0, z);
+        group.add(net);
+        kit.box(8, 0.09, 0.09, C.paintWhite, x, g + 2.5, z);
+        kit.box(8, 0.09, 0.09, C.paintWhite, x, g + 1.5, z);
+        
+      }
+    }
   }
 
   /* ------------------------------------------------------------------ build */

@@ -107,7 +107,9 @@ class Kit {
   }
 
   capsule(r: number, len: number, color: number, m?: THREE.Matrix4): this {
-    return this.add(new THREE.CapsuleGeometry(r, len, 3, 8), color, m);
+    // Two cap rings and seven sides is indistinguishable at any distance a
+    // pedestrian is actually seen from, and about a third cheaper than 3x8.
+    return this.add(new THREE.CapsuleGeometry(r, len, 2, 7), color, m);
   }
 
   sphere(r: number, color: number, m?: THREE.Matrix4, w = 10, h = 8): this {
@@ -135,6 +137,57 @@ class Kit {
 }
 
 const WHITE = 0xffffff;
+
+/**
+ * A soft contact shadow per pedestrian: one instanced quad, one draw call, no shadow
+ * map cost. The texture is a radial falloff so the edge never reads as a square.
+ */
+function makeContactShadows(count: number) {
+  const geo = new THREE.PlaneGeometry(1, 1);
+  geo.rotateX(-Math.PI / 2);
+  let map: THREE.CanvasTexture | null = null;
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+      g.addColorStop(0, 'rgba(0,0,0,0.62)');
+      g.addColorStop(0.55, 'rgba(0,0,0,0.34)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+      map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+    }
+  }
+  const mat = new THREE.MeshBasicMaterial({
+    map,
+    color: 0x111a16,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, count));
+  mesh.name = 'ped-shadows';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  const m = new THREE.Matrix4();
+  return {
+    mesh,
+    place(i: number, x: number, y: number, z: number, scale: number): void {
+      m.makeScale(0.92 * scale, 1, 1.18 * scale);
+      m.setPosition(x, y, z);
+      mesh.setMatrixAt(i, m);
+    },
+    dispose(): void {
+      geo.dispose();
+      mat.dispose();
+      map?.dispose();
+    },
+  };
+}
 
 /* --------------------------------------------------------------- geometry */
 
@@ -505,18 +558,25 @@ export function createPedestrians(scene: THREE.Scene, hf: Heightfield): Pedestri
     return m;
   }
 
+  // Pedestrians never write into the shadow map. Ninety-six walkers were costing a
+  // full extra copy of their geometry in the shadow pass; a soft contact blob under
+  // each one is cheaper, reads better at this shadow-map scale, and keeps them
+  // grounded. Their geometry is drawn once, in the colour pass.
   const meshes = {
-    torso: instanced(geos.torso, COUNT, true),
-    shorts: instanced(geos.shorts, COUNT, true),
-    legL: instanced(geos.leg, COUNT, true),
-    legR: instanced(geos.leg, COUNT, true),
-    armL: instanced(geos.arm, COUNT, true),
-    armR: instanced(geos.arm, COUNT, true),
-    head: instanced(geos.head, COUNT, true),
+    torso: instanced(geos.torso, COUNT, false),
+    shorts: instanced(geos.shorts, COUNT, false),
+    legL: instanced(geos.leg, COUNT, false),
+    legR: instanced(geos.leg, COUNT, false),
+    armL: instanced(geos.arm, COUNT, false),
+    armR: instanced(geos.arm, COUNT, false),
+    head: instanced(geos.head, COUNT, false),
     eyes: instanced(geos.eyes, COUNT, false),
-    hair: instanced(geos.hair, COUNT, true),
-    longHair: instanced(geos.longHair, COUNT, true),
+    hair: instanced(geos.hair, COUNT, false),
+    longHair: instanced(geos.longHair, COUNT, false),
   };
+
+  const shadow = makeContactShadows(COUNT);
+  group.add(shadow.mesh);
 
   const hatStraw = peds.map((p, i) => (p.hat === 1 ? i : -1)).filter((i) => i >= 0);
   const hatCap = peds.map((p, i) => (p.hat === 2 ? i : -1)).filter((i) => i >= 0);
@@ -530,10 +590,10 @@ export function createPedestrians(scene: THREE.Scene, hf: Heightfield): Pedestri
     return { mesh, slot };
   };
 
-  const straw = accessory(geos.straw, hatStraw, true);
-  const cap = accessory(geos.cap, hatCap, true);
+  const straw = accessory(geos.straw, hatStraw, false);
+  const cap = accessory(geos.cap, hatCap, false);
   const bag = accessory(geos.bag, bags, false);
-  const board = accessory(geos.board, boards, true);
+  const board = accessory(geos.board, boards, false);
 
   // Per-instance colour, set once.
   for (let i = 0; i < peds.length; i++) {
@@ -772,6 +832,7 @@ export function createPedestrians(scene: THREE.Scene, hf: Heightfield): Pedestri
       const dCam = Math.hypot(px - camX, pz - camZ);
       const visible = dCam < 88 && ped.scale > 0;
       if (!visible) {
+        shadow.mesh.setMatrixAt(i, zero);
         for (const m of Object.values(meshes)) m.setMatrixAt(i, zero);
         if (straw.slot.has(i)) straw.mesh.setMatrixAt(straw.slot.get(i)!, zero);
         if (cap.slot.has(i)) cap.mesh.setMatrixAt(cap.slot.get(i)!, zero);
@@ -779,6 +840,9 @@ export function createPedestrians(scene: THREE.Scene, hf: Heightfield): Pedestri
         if (board.slot.has(i)) board.mesh.setMatrixAt(board.slot.get(i)!, zero);
         continue;
       }
+
+      // --- soft contact shadow on the paving
+      shadow.place(i, px, y + 0.02, pz, ped.scale);
 
       // --- root: yaw + scale + position
       const diveLean = ped.dive > 0 ? Math.sin(Math.PI * (1 - ped.dive)) * 0.85 : 0;
@@ -843,6 +907,7 @@ export function createPedestrians(scene: THREE.Scene, hf: Heightfield): Pedestri
     cap.mesh.instanceMatrix.needsUpdate = true;
     bag.mesh.instanceMatrix.needsUpdate = true;
     board.mesh.instanceMatrix.needsUpdate = true;
+    shadow.mesh.instanceMatrix.needsUpdate = true;
   }
 
   function dispose(): void {
@@ -853,6 +918,8 @@ export function createPedestrians(scene: THREE.Scene, hf: Heightfield): Pedestri
     cap.mesh.dispose();
     bag.mesh.dispose();
     board.mesh.dispose();
+    shadow.mesh.dispose();
+    shadow.dispose();
     material.dispose();
   }
 

@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import {
+  CITY_BOUNDS,
   CITY_GROUND,
   ROADS,
   SIDEWALK,
@@ -28,9 +29,12 @@ import type { WorldContext, WorldModule } from './types';
 
 const Y_ASPHALT = CITY_GROUND + 0.02;
 const Y_WALK = CITY_GROUND + 0.15;
-const Y_PAINT = CITY_GROUND + 0.05;
-const Y_OVER = CITY_GROUND + 0.032;
-const Y_METAL = CITY_GROUND + 0.036;
+// Paint and decals sit only a few millimetres proud of the tarmac. Earlier values
+// lifted the lines a full centimetre-plus, which read as floating strips at grazing
+// angles from the chase camera.
+const Y_OVER = CITY_GROUND + 0.026;
+const Y_PAINT = CITY_GROUND + 0.032;
+const Y_METAL = CITY_GROUND + 0.034;
 
 /** Visual asphalt top. */
 export const CITY_ROAD_SURFACE = Y_ASPHALT;
@@ -512,7 +516,7 @@ export function buildCityRoads(ctx: WorldContext): WorldModule {
 
   for (const road of EW) {
     const zc = road.center;
-    if (road.kind === 'ocean' || road.kind === 'main') {
+    if (road.kind === 'ocean' || road.kind === 'main' || road.kind === 'avenue') {
       solidRunX(paint, road.from, road.to, zc - 0.14, 0.12, COL.paintYellow);
       solidRunX(paint, road.from, road.to, zc + 0.14, 0.12, COL.paintYellow);
     } else {
@@ -542,8 +546,8 @@ export function buildCityRoads(ctx: WorldContext): WorldModule {
           COL.paintWhite,
         );
       }
-      // bay ticks
-      for (let x = road.from + 6; x < road.to - 6; x += 7.4) {
+      // bay ticks, matching the 7.6 m spacing the parked-car plan uses
+      for (let x = road.from + 6; x < road.to - 6; x += 7.6) {
         if (CROSSINGS.some((c) => x > c.x0 - 7 && x < c.x1 + 7)) continue;
         const zNear = road.center + side * (road.width / 2 - 2.5);
         const zFar = road.center + side * (road.width / 2 - 0.25);
@@ -567,7 +571,7 @@ export function buildCityRoads(ctx: WorldContext): WorldModule {
           COL.paintWhite,
         );
       }
-      for (let z = road.from + 6; z < road.to - 6; z += 7.4) {
+      for (let z = road.from + 6; z < road.to - 6; z += 7.6) {
         if (CROSSINGS.some((c) => z > c.z0 - 7 && z < c.z1 + 7)) continue;
         const xNear = road.center + side * (road.width / 2 - 2.5);
         const xFar = road.center + side * (road.width / 2 - 0.25);
@@ -631,7 +635,7 @@ export function buildCityRoads(ctx: WorldContext): WorldModule {
       for (const sz of [-1, 1] as const) {
         const px = sx < 0 ? c.x0 - 1.55 : c.x1 + 1.55;
         const pz = sz < 0 ? c.z0 - 1.55 : c.z1 + 1.55;
-        slab(paint, px - 0.62, pz - 0.62, px + 0.62, pz + 0.62, Y_WALK + 0.006, COL.tactile);
+        slab(paint, px - 0.62, pz - 0.62, px + 0.62, pz + 0.62, Y_WALK + 0.004, COL.tactile);
         for (let ix = -1; ix <= 1; ix++) {
           for (let iz = -1; iz <= 1; iz++) {
             slab(
@@ -640,7 +644,7 @@ export function buildCityRoads(ctx: WorldContext): WorldModule {
               pz + iz * 0.34 - 0.07,
               px + ix * 0.34 + 0.07,
               pz + iz * 0.34 + 0.07,
-              Y_WALK + 0.009,
+              Y_WALK + 0.006,
               COL.tactileDot,
             );
           }
@@ -649,13 +653,16 @@ export function buildCityRoads(ctx: WorldContext): WorldModule {
     }
   }
 
-  // Lane arrows on the two big streets, on the approaches that have room.
-  arrowX(paint, -66, 48 + 2.8, 1);
-  arrowX(paint, 66, 48 - 2.8, -1);
-  arrowX(paint, -20, 84 + 3.2, 1);
-  arrowX(paint, 20, 84 - 3.2, -1);
-  arrowZ(paint, 0 - 2.6, 30, 1);
-  arrowZ(paint, 0 + 2.6, 66, -1);
+  // Lane arrows on every approach, in the right-hand lane, set back far enough that
+  // the tip stops short of the crosswalk piano keys.
+  for (const c of CROSSINGS) {
+    const qx = c.ew.width / 4;
+    const qz = c.ns.width / 4;
+    arrowX(paint, c.x0 - 8.4, c.ew.center + qx, 1);
+    arrowX(paint, c.x1 + 8.4, c.ew.center - qx, -1);
+    arrowZ(paint, c.ns.center - qz, c.z0 - 8.4, 1);
+    arrowZ(paint, c.ns.center + qz, c.z1 + 8.4, -1);
+  }
 
   /* ------------------------------------------------------- asphalt character */
 
@@ -681,10 +688,14 @@ export function buildCityRoads(ctx: WorldContext): WorldModule {
   // like a plastic sheet.
   let tries = 0;
   let seams = 0;
-  while (seams < 70 && tries < 900) {
+  const X0 = CITY_BOUNDS.x0;
+  const XW = CITY_BOUNDS.x1 - CITY_BOUNDS.x0;
+  const Z0 = CITY_BOUNDS.z0;
+  const ZW = CITY_BOUNDS.z1 - CITY_BOUNDS.z0;
+  while (seams < 130 && tries < 1400) {
     tries++;
-    const x = -120 + rng() * 240;
-    const z = -24 + rng() * 118;
+    const x = X0 + 4 + rng() * (XW - 8);
+    const z = Z0 + 4 + rng() * (ZW - 8);
     if (!onRoad(x, z, -1.2)) continue;
     if (CROSSINGS.some((c) => x > c.x0 - 1 && x < c.x1 + 1 && z > c.z0 - 1 && z < c.z1 + 1)) continue;
     rotQuad(asphalt, x, z, 3 + rng() * 14, 0.07, rng() * Math.PI, Y_OVER + 0.004, COL.tar);
@@ -693,10 +704,10 @@ export function buildCityRoads(ctx: WorldContext): WorldModule {
 
   tries = 0;
   let patches = 0;
-  while (patches < 26 && tries < 700) {
+  while (patches < 46 && tries < 1100) {
     tries++;
-    const x = -118 + rng() * 236;
-    const z = -22 + rng() * 116;
+    const x = X0 + 5 + rng() * (XW - 10);
+    const z = Z0 + 5 + rng() * (ZW - 10);
     if (!onRoad(x, z, -2.4)) continue;
     const len = 2.4 + rng() * 6;
     const wid = 1.4 + rng() * 3.4;
@@ -708,10 +719,10 @@ export function buildCityRoads(ctx: WorldContext): WorldModule {
   // Manholes and drains.
   tries = 0;
   let covers = 0;
-  while (covers < 22 && tries < 500) {
+  while (covers < 34 && tries < 900) {
     tries++;
-    const x = -116 + rng() * 232;
-    const z = -22 + rng() * 116;
+    const x = X0 + 6 + rng() * (XW - 12);
+    const z = Z0 + 6 + rng() * (ZW - 12);
     if (!onRoad(x, z, -0.9)) continue;
     if (CROSSINGS.some((c) => x > c.x0 - 2 && x < c.x1 + 2 && z > c.z0 - 2 && z < c.z1 + 2)) continue;
     circle(metal, x, z, 0.42, Y_METAL, COL.metal, 10, rng());
@@ -750,6 +761,11 @@ export function buildCityRoads(ctx: WorldContext): WorldModule {
       metalness: 0.02,
       side: THREE.DoubleSide,
       envMapIntensity: 0.3,
+      // Paint and repair patches are only millimetres apart. The offset guarantees
+      // the markings win the depth test on any GPU instead of shimmering.
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -6,
     }),
     concrete: new THREE.MeshStandardMaterial({
       vertexColors: true,

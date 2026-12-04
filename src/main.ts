@@ -98,6 +98,7 @@ let police: PoliceSystem;
 let missions: MissionSystem;
 let hudUi: Hud;
 let car: DriveableCar;
+let playerShadow: THREE.Mesh;
 /** Cars the player can get into: the active one plus any left parked around town. */
 const fleet: DriveableCar[] = [
 ];
@@ -130,6 +131,89 @@ function groundHeight(x: number, z: number): number {
   return Math.max(world.heightfield.heightAt(x, z), citySurfaceAt(x, z));
 }
 
+/** A soft contact shadow under the walker, matching the pedestrians' blobs. */
+function makeBlobShadow(): THREE.Mesh {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+    g.addColorStop(0, 'rgba(0,0,0,0.55)');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.3)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const geometry = new THREE.PlaneGeometry(1.15, 1.5);
+  geometry.rotateX(-Math.PI / 2);
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    color: 0x0a1210,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'player-shadow';
+  mesh.renderOrder = 2;
+  return mesh;
+}
+
+/** Shared crash/skid wiring, so a car taken off the street reacts like the first one. */
+function rigCar(c: DriveableCar): void {
+  c.onImpact = (intensity) => {
+    soundscape.crash(intensity);
+    cameraRig.addTrauma(intensity * 0.4);
+    if (intensity > 0.25) hud.health = Math.max(0, hud.health - intensity * 5);
+    if (intensity > 0.18) police.addHeat(intensity * 0.9);
+  };
+  c.onSkid = (on) => soundscape.skid(on);
+}
+
+const CAR_LABELS: Record<CarKind, string> = {
+  sedan: 'Islander Sedan',
+  hatch: 'Kei Hatch',
+  pickup: 'Kōlea Pickup',
+  sports: 'Kōlea GT',
+  taxi: 'Bay Taxi',
+  police: 'Police Cruiser',
+  van: 'Shuttle Van',
+};
+
+/** How many cars can be collected before the oldest undriven one is retired. */
+const MAX_FLEET = 12;
+
+function addDriveable(kind: CarKind, color: number, x: number, z: number, yaw: number): DriveableCar {
+  const made = createCar(kind, color);
+  made.reset(x, z, yaw);
+  made.model.root.position.y = groundHeight(x, z);
+  rigCar(made);
+  world.scene.add(made.model.root);
+  fleet.push(made);
+  while (fleet.length > MAX_FLEET) {
+    const idx = fleet.findIndex((f) => f !== car);
+    if (idx < 0) break;
+    const old = fleet.splice(idx, 1)[0];
+    old.model.root.removeFromParent();
+  }
+  return made;
+}
+
+/** Take a car from the kerb: the baked parked mesh and its collider are removed. */
+function stealParkedNear(): boolean {
+  const idx = traffic.parkedIndexNear(controller.position.x, controller.position.z, 3.8);
+  if (idx < 0) return false;
+  const slot = traffic.stealParked(idx);
+  if (!slot) return false;
+  const stolen = addDriveable(slot.kind, slot.color, slot.x, slot.z, slot.yaw);
+  car = stolen;
+  flashHint('Hot-wired — nice ride', 1200);
+  return true;
+}
+
 async function boot() {
   audio = new Ambience();
   soundscape = new Soundscape();
@@ -154,6 +238,9 @@ async function boot() {
   character.root.position.copy(controller.position);
   character.root.rotation.y = controller.yaw;
   world.scene.add(character.root);
+
+  playerShadow = makeBlobShadow();
+  world.scene.add(playerShadow);
 
   fx = new AmbientFX(world.heightfield, cameraRig.camera);
   world.scene.add(fx.group);
@@ -185,15 +272,7 @@ async function boot() {
     world.scene.add(c.model.root);
   }
 
-  car.onImpact = (intensity) => {
-    soundscape.crash(intensity);
-    cameraRig.addTrauma(intensity * 0.4);
-    if (intensity > 0.25) {
-      hud.health = Math.max(0, hud.health - intensity * 5);
-    }
-    if (intensity > 0.18) police.addHeat(intensity * 0.9);
-  };
-  car.onSkid = (on) => soundscape.skid(on);
+  for (const c of fleet) rigCar(c);
 
   police.onSiren = (on) => {
     sirenActive = on;
@@ -263,6 +342,28 @@ async function boot() {
   (window as unknown as Record<string, unknown>).__cove = {
     player: controller.position,
     controller,
+    renderer,
+    scene: world.scene,
+    hide(name: string) {
+      let n = 0;
+      world.scene.traverse((o) => {
+        if (o.name === name) {
+          o.visible = false;
+          n++;
+        }
+      });
+      return n;
+    },
+    show(name: string) {
+      let n = 0;
+      world.scene.traverse((o) => {
+        if (o.name === name) {
+          o.visible = true;
+          n++;
+        }
+      });
+      return n;
+    },
     cameraRig,
     character,
     world,
@@ -295,6 +396,10 @@ async function boot() {
     getIn() {
       enterCar(true);
     },
+    steal() {
+      return stealParkedNear();
+    },
+    fleet: () => fleet.map((f) => ({ kind: f.kind, x: f.position.x, z: f.position.z })),
     placeCar(x: number, z: number, yaw: number) {
       car.reset(x, z, yaw);
       carSnapFrame = true;
@@ -364,8 +469,18 @@ function nearestCarDistance(): number {
 
 function handleAction(): void {
   if (missions.interact()) return;
-  if (inCar) leaveCar(true);
-  else enterCar();
+  if (inCar) {
+    leaveCar(true);
+    return;
+  }
+  if (nearestCarDistance() <= 3.6) {
+    enterCar();
+    return;
+  }
+  if (stealParkedNear()) {
+    enterCar(true);
+    flashHint('Engine running — drive', 1300);
+  }
 }
 
 function enterCar(force = false): void {
@@ -376,9 +491,10 @@ function enterCar(force = false): void {
   car.setDriver(true);
   inCar = true;
   hud.inVehicle = true;
-  hud.vehicleName = 'Kōlea GT';
+  hud.vehicleName = CAR_LABELS[car.kind] ?? 'Kōlea GT';
   carSnapFrame = true;
   character.root.visible = false;
+  if (playerShadow) playerShadow.visible = false;
   cameraRig.setMode('third');
   cameraRig.resetCarCam();
   if (soundscape) soundscape.door();
@@ -404,6 +520,7 @@ function leaveCar(announce = false): void {
   car.setDriver(false);
   hud.inVehicle = false;
   character.root.visible = !firstPerson;
+  if (playerShadow) playerShadow.visible = true;
   character.root.position.copy(controller.position);
   character.root.rotation.y = controller.yaw;
   if (soundscape) soundscape.door();
@@ -497,6 +614,13 @@ function startLoop() {
       controller.update(dt, state, cameraRig.yaw);
       character.root.position.copy(controller.position);
       character.root.rotation.y = controller.yaw;
+      playerShadow.position.set(
+        controller.position.x,
+        groundHeight(controller.position.x, controller.position.z) + 0.025,
+        controller.position.z,
+      );
+      playerShadow.rotation.y = controller.yaw;
+      playerShadow.visible = !firstPerson;
       character.update(dt, {
         speed: controller.speed,
         grounded: controller.grounded,
@@ -572,10 +696,7 @@ function startLoop() {
     hud.radio = soundscape.radioName;
     hud.inVehicle = inCar;
     hud.health = Math.max(hud.health, 0);
-    hud.vehicleName =
-      car.kind === 'pickup' ? 'Kōlea Hauler'
-        : car.kind === 'taxi' ? 'Kōlea Cab'
-          : 'Kōlea GT';
+    if (inCar) hud.vehicleName = CAR_LABELS[car.kind] ?? 'Kōlea GT';
     hudUi.update(dt, {
       x: frameX,
       z: frameZ,
