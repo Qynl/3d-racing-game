@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Noise, mulberry32, clamp } from '../engine/noise';
 import { PALETTE } from '../config';
 import type { WorldContext, WorldModule } from './types';
+import { isCity } from './cityplan';
 
 export function buildRocks(ctx: WorldContext): WorldModule {
   const { heightfield: hf, quality } = ctx;
@@ -37,6 +38,8 @@ export function buildRocks(ctx: WorldContext): WorldModule {
     const x = (rng() * 2 - 1) * 315;
     const z = (rng() * 2 - 1) * 305;
     if (Math.hypot(x, z - 150) < 18) continue;
+    // No boulders in the streets, courtyards or parks — the city dresses itself.
+    if (isCity(x, z)) continue;
 
     const h = hf.heightAt(x, z);
     const slope = hf.slopeAt(x, z);

@@ -11,6 +11,7 @@
  */
 import * as THREE from 'three';
 import type { WorldContext, WorldModule } from './types';
+import { isCity } from './cityplan';
 
 /* -------------------------------------------------------------------- colour */
 
@@ -630,6 +631,7 @@ export function buildForest(ctx: WorldContext): WorldModule {
       const x = (rng() * 2 - 1) * 330;
       const z = (rng() * 2 - 1) * 330;
       if (inTown(x, z)) continue;
+      if (isCity(x, z)) continue;
       if (Math.abs(x) < 152 && z > -20 && z < 112) continue;
 
       const h = hf.heightAt(x, z);
@@ -680,6 +682,7 @@ export function buildForest(ctx: WorldContext): WorldModule {
     const px = x + (rng() - 0.5) * 3;
     const pz = 110 + rng() * 10;
     if (inTown(px, pz)) continue;
+    if (isCity(px, pz)) continue;
     const h = hf.heightAt(px, pz);
     if (h < 1.1 || h > 12) continue;
     if (hf.slopeAt(px, pz) > 0.5) continue;

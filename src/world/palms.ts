@@ -17,6 +17,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config';
 import { clamp } from '../engine/noise';
 import type { WorldContext, WorldModule } from './types';
+import { isCity } from './cityplan';
 
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -524,6 +525,7 @@ function placeLandmarks(ctx: WorldContext): Placement[] {
     }
     if (shoreZ < 0) continue;
     const z = shoreZ - (4.5 + rng() * 6.5);
+    if (isCity(x, z)) continue;
     const h = hf.heightAt(x, z);
     if (h < 0.35) continue;
 
@@ -550,6 +552,8 @@ function placePalms(ctx: WorldContext, target: number): Placement[] {
   for (let attempt = 0; attempt < maxAttempts && placed.length < target; attempt++) {
     const x = (rng() * 2 - 1) * 300;
     const z = (rng() * 2 - 1) * 300;
+    // The city builds its own planting; nothing may sprout through its paving.
+    if (isCity(x, z)) continue;
 
     const h = hf.heightAt(x, z);
     if (h < 0.3 || h > 16) continue;

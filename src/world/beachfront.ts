@@ -285,13 +285,19 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
   };
 
   /** z where the sand first falls to this height, scanning seaward. */
-  const sandZ = (x: number, targetH: number, z0 = 98, z1 = 152): number => {
+  const sandZ = (x: number, targetH: number, z0 = 100, z1 = 152): number => {
     for (let z = z0; z <= z1; z += 0.4) {
       if (hf.heightAt(x, z) <= targetH) return z;
     }
     return z1;
   };
   const hAt = (x: number, z: number) => hf.heightAt(x, z);
+  /**
+   * Beach furniture sits on the sand, never on the new promenade, kerb or road.
+   * The city owns everything north of CITY_BOUNDS.z1, so clamp seaward of it.
+   */
+  const sandPoint = (x: number, targetH: number, back: number): number =>
+    Math.max(100.6, sandZ(x, targetH) - back);
 
   /* ------------------------------------------------------------ boardwalk */
   const BW_Z = 106.4;
@@ -324,7 +330,7 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
   /* ---------------------------------------------------------- lifeguard tower */
   {
     const x = 18;
-    const z = sandZ(x, 1.5) - 5;
+    const z = sandPoint(x, 1.5, 5);
     const g = hAt(x, z);
     const deckY = g + 2.15;
     for (const sx of [-1, 1]) {
@@ -363,7 +369,7 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
   /* -------------------------------------------------------------- surf club */
   {
     const x = -42;
-    const z = sandZ(x, 2.6) - 7;
+    const z = sandPoint(x, 2.6, 7);
     const g = hAt(x, z);
     // floor + frame
     kit.box(7.6, 0.2, 4.6, C.timberLight, x, g + 0.12, z);
@@ -401,7 +407,7 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
   /* ------------------------------------------------------------ changing huts */
   const hutXs = [-110, -74, 74, 110];
   hutXs.forEach((x, i) => {
-    const z = sandZ(x, 2.7) - 6;
+    const z = sandPoint(x, 2.7, 6);
     const g = hAt(x, z);
     kit.box(2.2, 0.16, 2.0, C.timberLight, x, g + 0.08, z);
     kit.box(2.2, 2.2, 2.0, i % 2 === 0 ? C.teal : C.coral, x, g + 1.22, z);
@@ -418,7 +424,7 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
   const umbrellaCols = [C.coral, C.teal, C.canvasCream, C.coralLight, C.tealLight, C.sage];
   for (let i = 0; i < 6; i++) {
     const x = -104 + i * 41 + (rng() - 0.5) * 12;
-    const z = sandZ(x, 1.2) - 6 - rng() * 9;
+    const z = sandPoint(x, 1.2, 6) - rng() * 9;
     const g = hAt(x, z);
     const lean = (rng() - 0.5) * 0.18;
     kit.cyl(0.045, 0.055, 2.1, C.paintWhite, x, g + 1.05, z, lean, 0, lean * 0.6);
@@ -470,7 +476,7 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
   let netMesh: THREE.Mesh | null = null;
   {
     const x = 52;
-    const z = sandZ(x, 1.6) - 9;
+    const z = sandPoint(x, 1.6, 9);
     const g = hAt(x, z);
     for (const sx of [-4, 4]) {
       kit.cyl(0.07, 0.09, 2.55, C.timber, x + sx, g + 1.28, z);
@@ -488,7 +494,7 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
   /* ------------------------------------------------------------- shower + tap */
   {
     const x = -20;
-    const z = sandZ(x, 2.2) - 4;
+    const z = sandPoint(x, 2.2, 4);
     const g = hAt(x, z);
     kit.box(1.5, 0.1, 1.5, C.timberLight, x, g + 0.05, z);
     kit.cyl(0.06, 0.075, 2.2, C.metal, x, g + 1.15, z);
@@ -505,7 +511,7 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
       [36, 2.4],
     ];
     for (const [bx, target] of binSpots) {
-      const bz = sandZ(bx, target) - 3;
+      const bz = sandPoint(bx, target, 3);
       const g = hAt(bx, bz);
       kit.cyl(0.3, 0.28, 0.95, C.teal, bx, g + 0.48, bz);
       kit.cyl(0.34, 0.34, 0.08, C.timberDark, bx, g + 0.98, bz);
@@ -514,7 +520,7 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
     }
 
     const rx = 6;
-    const rz = sandZ(rx, 1.3) - 4;
+    const rz = sandPoint(rx, 1.3, 4);
     const rg = hAt(rx, rz);
     kit.cyl(0.07, 0.09, 1.7, C.timber, rx, rg + 0.85, rz);
     kit.add(TORUS, C.orange, rx, rg + 1.35, rz, 0, 0, 0, 0.62, 0.62, 0.62);
@@ -525,7 +531,7 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
   /* ------------------------------------------------------------- sandcastle */
   {
     const x = 34;
-    const z = sandZ(x, 0.9) - 5;
+    const z = sandPoint(x, 0.9, 5);
     const g = hAt(x, z);
     kit.cyl(0.38, 0.45, 0.3, C.sandDark, x, g + 0.15, z);
     for (const [dx, dz, r] of [
@@ -544,7 +550,7 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
   /* ----------------------------------------------------------------- kayak */
   {
     const x = -12;
-    const z = sandZ(x, 0.7) - 3;
+    const z = sandPoint(x, 0.7, 3);
     const g = hAt(x, z);
     kit.add(SPHERE, C.coral, x, g + 0.14, z, 0, 0.45, 0, 0.72, 0.28, 3.4);
     kit.add(SPHERE, C.paintCream, x, g + 0.2, z, 0, 0.45, 0, 0.62, 0.12, 2.6);
@@ -582,16 +588,16 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
   /* ----------------------------------------------------------------- bucket */
   {
     const x = 36.2;
-    const z = sandZ(x, 1.0) - 4.2;
+    const z = sandPoint(x, 1.0, 4.2);
     kit.cyl(0.16, 0.12, 0.24, C.coral, x, hAt(x, z) + 0.12, z);
     kit.box(0.03, 0.4, 0.03, C.paintCream, x + 0.18, hAt(x, z) + 0.1, z + 0.1, 0, 0, 0.7);
   }
 
   /* -------------------------------------------------------------- signage */
   const signs: Array<{ text: string; bg: string; fg: string; x: number; y: number; z: number; w: number; h: number; posts: boolean }> = [
-    { text: 'KŌLEA BAY', bg: '#e7dcc4', fg: '#2a4a45', x: -62, y: 2.3, z: sandZ(-62, 2.2) - 2, w: 2.6, h: 0.85, posts: true },
-    { text: 'SURF CLUB', bg: '#2f7b74', fg: '#f0e6d0', x: -42, y: 3.3, z: sandZ(-42, 2.6) - 4.85, w: 2.1, h: 0.62, posts: false },
-    { text: 'NO GLASS ON THE SAND', bg: '#d9cdb2', fg: '#5a3a2a', x: 44, y: 1.6, z: sandZ(44, 1.9) - 2.6, w: 1.55, h: 0.46, posts: true },
+    { text: 'KŌLEA BAY', bg: '#e7dcc4', fg: '#2a4a45', x: -62, y: 2.3, z: sandPoint(-62, 2.2, 2), w: 2.6, h: 0.85, posts: true },
+    { text: 'SURF CLUB', bg: '#2f7b74', fg: '#f0e6d0', x: -42, y: 3.3, z: sandPoint(-42, 2.6, 4.85), w: 2.1, h: 0.62, posts: false },
+    { text: 'NO GLASS ON THE SAND', bg: '#d9cdb2', fg: '#5a3a2a', x: 44, y: 1.6, z: sandPoint(44, 1.9, 2.6), w: 1.55, h: 0.46, posts: true },
   ];
   for (const s of signs) {
     const g = hAt(s.x, s.z);
@@ -606,7 +612,7 @@ export function buildBeachfront(ctx: WorldContext): WorldModule {
 
   // surf club chalkboard leaning inside the shack
   {
-    const z = sandZ(-42, 2.6) - 7;
+    const z = sandPoint(-42, 2.6, 7);
     const g = hAt(-42, z);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.85), chalkMaterial());
     board.position.set(-40.2, g + 1.3, z + 2.24);

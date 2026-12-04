@@ -16,18 +16,18 @@ import { buildFlora } from './flora';
 import { buildProps } from './props';
 import { buildBackdrop } from './backdrop';
 import { buildGrass } from './grass';
-import { buildGardens } from './gardens';
-import { buildTown } from './town';
 import { buildHillside } from './hillside';
 import { buildBeachfront } from './beachfront';
 import { buildForest } from './forest';
-import { buildPeople } from './people';
-import { buildStreet } from './street';
 import { buildHarbor } from './harbor';
-import { buildTownYard } from './townyard';
 import { buildBirds } from './birds';
 import { buildBeachDetail } from './beachdetail';
-import { buildTownBack } from './townback';
+import { buildCityRoads } from './cityroads';
+import { buildCityBlocks } from './cityblocks';
+import { buildCityGround } from './cityground';
+import { buildCityFurniture } from './cityfurniture';
+import { buildCityEdge } from './cityedge';
+import { buildCityLife } from './citylife';
 
 export interface World {
   scene: THREE.Scene;
@@ -67,23 +67,23 @@ export async function createWorld(
     { label: 'terrain', build: () => buildTerrain(makeCtx(1)) },
     { label: 'sky', build: () => buildSky(makeCtx(2)) },
     { label: 'ocean', build: () => buildOcean(makeCtx(3)) },
+    { label: 'roads', build: () => buildCityRoads(makeCtx(23)) },
+    { label: 'cityblocks', build: () => buildCityBlocks(makeCtx(24)) },
+    { label: 'cityground', build: () => buildCityGround(makeCtx(25)) },
+    { label: 'cityfurniture', build: () => buildCityFurniture(makeCtx(26)) },
+    { label: 'citylife', build: () => buildCityLife(makeCtx(28)) },
+    { label: 'cityedge', build: () => buildCityEdge(makeCtx(27)) },
     { label: 'palms', build: () => buildPalms(makeCtx(4)) },
     { label: 'rocks', build: () => buildRocks(makeCtx(5)) },
     { label: 'flora', build: () => buildFlora(makeCtx(6)) },
     { label: 'props', build: () => buildProps(makeCtx(7)) },
     { label: 'backdrop', build: () => buildBackdrop(makeCtx(8)) },
     { label: 'grass', build: () => buildGrass(makeCtx(9)) },
-    { label: 'town', build: () => buildTown(makeCtx(10)) },
     { label: 'hillside', build: () => buildHillside(makeCtx(15)) },
     { label: 'beachfront', build: () => buildBeachfront(makeCtx(16)) },
     { label: 'forest', build: () => buildForest(makeCtx(17)) },
-    { label: 'people', build: () => buildPeople(makeCtx(18)) },
-    { label: 'gardens', build: () => buildGardens(makeCtx(11)) },
-    { label: 'street', build: () => buildStreet(makeCtx(12)) },
     { label: 'harbor', build: () => buildHarbor(makeCtx(13)) },
     { label: 'beachdetail', build: () => buildBeachDetail(makeCtx(19)) },
-    { label: 'townback', build: () => buildTownBack(makeCtx(20)) },
-    { label: 'townyard', build: () => buildTownYard(makeCtx(21)) },
     { label: 'birds', build: () => buildBirds(makeCtx(22)) },
   ];
 
@@ -96,7 +96,7 @@ export async function createWorld(
   }
 
   /* --------------------------------------------------------------- lighting */
-  const sun = new THREE.DirectionalLight(PALETTE.sunLight, 3.1);
+  const sun = new THREE.DirectionalLight(PALETTE.sunLight, 2.65);
   sun.castShadow = quality.shadows;
   sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
   sun.shadow.camera.near = 1;
@@ -111,10 +111,10 @@ export async function createWorld(
   sun.target.position.set(0, 0, 150);
   scene.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xb9dff2, 0xcf9f6e, 0.42);
+  const hemi = new THREE.HemisphereLight(0xbcdcf0, 0xd8a878, 1.05);
   scene.add(hemi);
 
-  const ambient = new THREE.AmbientLight(0x9dc6dd, 0.08);
+  const ambient = new THREE.AmbientLight(0x9dc6dd, 0.24);
   scene.add(ambient);
 
   // A soft warm bounce off the sand, kept cheap.
@@ -134,7 +134,7 @@ export async function createWorld(
     const target = pmrem.fromScene(envScene, 0.04, 1, 20000);
     envTexture = target.texture;
     scene.environment = envTexture;
-    scene.environmentIntensity = 0.42;
+    scene.environmentIntensity = 0.75;
     envSky.dispose?.();
     pmrem.dispose();
   } catch {

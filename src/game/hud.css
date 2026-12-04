@@ -1,0 +1,691 @@
+/* ==========================================================================
+   Kōlea Bay — in-world HUD
+   Smoked glass, warm sand type, amber instrumentation. Nothing here covers the
+   middle of the screen: the corners belong to the player's instruments, the
+   centre belongs to the street.
+   ========================================================================== */
+
+.khud {
+  --khud-sand: #f6e7cb;
+  --khud-amber: #f0b54a;
+  --khud-gold: #f6d79a;
+  --khud-green: #7ed08a;
+  --khud-red: #e2604f;
+  --khud-blue: #82cbe6;
+  --khud-line: rgba(246, 231, 203, 0.14);
+  --khud-glass-a: rgba(14, 28, 30, 0.72);
+  --khud-glass-b: rgba(7, 16, 18, 0.6);
+  --khud-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono',
+    monospace;
+
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 900ms var(--ease);
+  font-family: var(--sans);
+  color: var(--khud-sand);
+  text-shadow: 0 1px 14px rgba(3, 12, 14, 0.55);
+  -webkit-font-smoothing: antialiased;
+}
+
+.khud.is-live {
+  opacity: 1;
+}
+
+/* --------------------------------------------------------------- primitives */
+
+.khud__panel {
+  background: linear-gradient(180deg, var(--khud-glass-a), var(--khud-glass-b));
+  border: 1px solid var(--khud-line);
+  box-shadow:
+    0 14px 38px rgba(2, 10, 12, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(13px) saturate(1.06);
+  -webkit-backdrop-filter: blur(13px) saturate(1.06);
+}
+
+/* ------------------------------------------------------------------- map */
+
+.khud__map {
+  --map: 196px;
+  position: absolute;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.khud__dish {
+  position: relative;
+  width: var(--map);
+  height: var(--map);
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid rgba(246, 231, 203, 0.26);
+  background: rgba(9, 20, 22, 0.42);
+  box-shadow:
+    0 18px 48px rgba(2, 10, 12, 0.55),
+    0 0 0 6px rgba(9, 20, 22, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.khud__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.khud__dish::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 28px rgba(2, 10, 12, 0.55);
+  pointer-events: none;
+}
+
+.khud__street {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(246, 231, 203, 0.72);
+  white-space: nowrap;
+  transition: opacity 300ms var(--ease);
+}
+
+.khud__street:empty {
+  opacity: 0;
+}
+
+/* ---------------------------------------------------------------- status */
+
+.khud__status {
+  position: absolute;
+  right: max(22px, env(safe-area-inset-right));
+  top: max(20px, env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 172px;
+  padding: 10px 14px 11px;
+  border-radius: 14px;
+}
+
+.khud__stars {
+  display: flex;
+  gap: 3px;
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: 0;
+  color: rgba(246, 231, 203, 0.24);
+}
+
+.khud__stars span {
+  transition:
+    color 240ms var(--ease),
+    text-shadow 240ms var(--ease);
+}
+
+.khud__stars span.on {
+  color: var(--khud-amber);
+  text-shadow: 0 0 13px rgba(240, 181, 74, 0.62);
+}
+
+.khud__stars.is-hot {
+  animation: khud-pulse 1.15s ease-in-out infinite;
+}
+
+.khud__cash {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-family: var(--khud-mono);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: #f3e7cf;
+  font-variant-numeric: tabular-nums;
+  transform-origin: 100% 50%;
+  transition: transform 200ms var(--ease);
+}
+
+.khud__cash i {
+  font-style: normal;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--khud-amber);
+  opacity: 0.9;
+}
+
+.khud__cash.is-bump {
+  transform: scale(1.09);
+}
+
+.khud__bar {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(246, 231, 203, 0.13);
+  overflow: hidden;
+}
+
+.khud__bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  border-radius: 3px;
+  background: var(--khud-green);
+  box-shadow: 0 0 10px rgba(126, 208, 138, 0.4);
+  transition:
+    width 280ms var(--ease),
+    background-color 500ms linear;
+}
+
+/* --------------------------------------------------------------- mission */
+
+.khud__mission {
+  position: absolute;
+  left: 50%;
+  top: max(18px, env(safe-area-inset-top));
+  min-width: 288px;
+  max-width: min(480px, 56vw);
+  padding: 9px 16px 10px;
+  border-radius: 12px;
+  opacity: 0;
+  transform: translate(-50%, -9px);
+  transition:
+    opacity 420ms var(--ease),
+    transform 420ms var(--ease);
+  pointer-events: none;
+}
+
+.khud__mission.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.khud__mission-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.khud__mission-title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--khud-amber);
+}
+
+.khud__mission-time {
+  font-family: var(--khud-mono);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: rgba(246, 231, 203, 0.82);
+}
+
+.khud__mission-time.is-low {
+  color: var(--khud-red);
+  animation: khud-blink 0.9s steps(2, end) infinite;
+}
+
+.khud__mission-obj {
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: rgba(246, 231, 203, 0.9);
+  text-wrap: balance;
+}
+
+/* ------------------------------------------------------------- speedometer */
+
+.khud__speedo {
+  position: absolute;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition:
+    opacity 320ms var(--ease),
+    visibility 320ms;
+}
+
+.khud__dial {
+  position: relative;
+  width: 148px;
+  height: 148px;
+}
+
+.khud__gauge {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.khud__arc {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.khud__arc--track {
+  stroke: rgba(246, 231, 203, 0.14);
+  stroke-width: 4;
+}
+
+.khud__arc--fill {
+  stroke: var(--khud-amber);
+  stroke-width: 4;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  filter: drop-shadow(0 0 6px rgba(240, 181, 74, 0.35));
+  transition:
+    stroke-dashoffset 110ms linear,
+    stroke 200ms linear;
+}
+
+.khud__ticks line {
+  stroke: rgba(246, 231, 203, 0.26);
+  stroke-width: 1.2;
+}
+
+.khud__core {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-1px);
+}
+
+.khud__kmh {
+  font-family: var(--khud-mono);
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 1;
+  color: #f8eed9;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.khud__unit {
+  margin-top: 4px;
+  font-size: 8px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(246, 231, 203, 0.52);
+}
+
+.khud__vehicle {
+  margin-top: 2px;
+  text-shadow:
+    0 1px 3px rgba(3, 12, 14, 0.92),
+    0 0 14px rgba(3, 12, 14, 0.6);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(246, 231, 203, 0.78);
+}
+
+.khud__radio {
+  min-height: 12px;
+  text-shadow:
+    0 1px 3px rgba(3, 12, 14, 0.92),
+    0 0 14px rgba(3, 12, 14, 0.6);
+  font-size: 8px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--khud-amber);
+  opacity: 0.9;
+}
+
+.khud__foot {
+  position: absolute;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(246, 231, 203, 0.72);
+  transition:
+    opacity 320ms var(--ease),
+    visibility 320ms;
+}
+
+.khud__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--khud-amber);
+  box-shadow: 0 0 9px rgba(240, 181, 74, 0.8);
+}
+
+.khud__speedo.is-off,
+.khud__foot.is-off {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------- prompt and toast */
+
+.khud__prompt {
+  position: absolute;
+  left: 50%;
+  bottom: max(78px, calc(env(safe-area-inset-bottom) + 78px));
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 14px 7px 8px;
+  border-radius: 999px;
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  transition:
+    opacity 300ms var(--ease),
+    transform 300ms var(--ease);
+}
+
+.khud__prompt.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.khud__key {
+  display: none;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgba(246, 231, 203, 0.92);
+  color: #12262a;
+  font-family: var(--khud-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: none;
+}
+
+.khud__key.is-on {
+  display: inline-grid;
+}
+
+.khud__prompt:not(:has(.khud__key.is-on)) {
+  padding-left: 14px;
+}
+
+.khud__action {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(246, 231, 203, 0.88);
+  white-space: nowrap;
+}
+
+.khud__toast {
+  position: absolute;
+  left: 50%;
+  bottom: max(126px, calc(env(safe-area-inset-bottom) + 126px));
+  max-width: 62vw;
+  padding: 7px 16px;
+  border-radius: 10px;
+  font-size: 11px;
+  letter-spacing: 0.13em;
+  text-align: center;
+  color: rgba(246, 231, 203, 0.94);
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition:
+    opacity 260ms var(--ease),
+    transform 260ms var(--ease);
+}
+
+.khud__toast.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* -------------------------------------------------------------- animation */
+
+@keyframes khud-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes khud-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ------------------------------------------------------------- responsive */
+
+@media (max-width: 1180px) {
+  .khud__map {
+    --map: 168px;
+  }
+
+  .khud__cash {
+    font-size: 23px;
+  }
+
+  .khud__dial {
+    width: 132px;
+    height: 132px;
+  }
+
+  .khud__kmh {
+    font-size: 24px;
+  }
+}
+
+@media (max-width: 900px) {
+  .khud__map {
+    --map: 150px;
+    left: max(14px, env(safe-area-inset-left));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    gap: 5px;
+  }
+
+  .khud__status {
+    right: max(14px, env(safe-area-inset-right));
+    top: max(14px, env(safe-area-inset-top));
+    min-width: 144px;
+    padding: 8px 11px 9px;
+    gap: 6px;
+  }
+
+  .khud__cash {
+    font-size: 21px;
+  }
+
+  .khud__stars {
+    font-size: 13px;
+  }
+
+  .khud__speedo {
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+
+  .khud__dial {
+    width: 112px;
+    height: 112px;
+  }
+
+  .khud__kmh {
+    font-size: 21px;
+  }
+
+  .khud__vehicle {
+    font-size: 8px;
+  }
+
+  .khud__mission {
+    min-width: 240px;
+    max-width: 62vw;
+    padding: 8px 12px 9px;
+  }
+
+  .khud__mission-obj {
+    font-size: 12px;
+  }
+
+  .khud__prompt {
+    bottom: max(66px, calc(env(safe-area-inset-bottom) + 66px));
+  }
+
+  .khud__toast {
+    bottom: max(112px, calc(env(safe-area-inset-bottom) + 112px));
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 700px) {
+  .khud__map {
+    --map: 140px;
+  }
+
+  .khud__dial {
+    width: 108px;
+    height: 108px;
+  }
+
+  .khud__status {
+    padding: 7px 10px 8px;
+    gap: 5px;
+  }
+
+  .khud__cash {
+    font-size: 20px;
+  }
+
+  .khud__prompt {
+    bottom: 62px;
+  }
+
+  .khud__toast {
+    bottom: 104px;
+  }
+}
+
+/* Touch layout: the map moves up out of the thumb-stick's way, the speedometer
+   tucks under the wallet. */
+body.is-touch .khud__map {
+  left: max(12px, env(safe-area-inset-left));
+  top: max(12px, env(safe-area-inset-top));
+  bottom: auto;
+  --map: 146px;
+}
+
+body.is-touch .khud__status {
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+}
+
+body.is-touch .khud__speedo {
+  top: 104px;
+  bottom: auto;
+  right: max(12px, env(safe-area-inset-right));
+}
+
+body.is-touch .khud__foot {
+  top: 104px;
+  bottom: auto;
+  right: max(12px, env(safe-area-inset-right));
+}
+
+/* The phone's top row is only wide enough for the radar and the wallet, so the
+   mission briefing drops into the column beneath the radar. */
+body.is-touch .khud__mission {
+  left: max(12px, env(safe-area-inset-left));
+  top: 196px;
+  min-width: 0;
+  max-width: 64vw;
+  transform: translateY(-9px);
+}
+
+body.is-touch .khud__mission.is-on {
+  transform: none;
+}
+
+body.is-touch .khud__prompt {
+  bottom: 210px;
+}
+
+body.is-touch .khud__toast {
+  bottom: 252px;
+}
+
+/* Landscape phones: one short row, everything tucked into the corners. */
+@media (max-height: 520px) {
+  body.is-touch .khud__map {
+    --map: 112px;
+  }
+
+  body.is-touch .khud__mission {
+    left: 50%;
+    top: max(8px, env(safe-area-inset-top));
+    max-width: 42vw;
+    transform: translateX(-50%) translateY(-9px);
+  }
+
+  body.is-touch .khud__mission.is-on {
+    transform: translateX(-50%);
+  }
+
+  body.is-touch .khud__status {
+    top: max(8px, env(safe-area-inset-top));
+  }
+
+  body.is-touch .khud__speedo,
+  body.is-touch .khud__foot {
+    top: 92px;
+  }
+
+  body.is-touch .khud__prompt {
+    bottom: 16px;
+  }
+
+  body.is-touch .khud__toast {
+    bottom: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .khud *,
+  .khud *::before,
+  .khud *::after {
+    animation: none !important;
+    transition-duration: 1ms !important;
+  }
+}

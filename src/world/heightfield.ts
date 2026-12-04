@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { Noise, clamp, lerp, smoothstep, smootherstep } from '../engine/noise';
 import { PALETTE, SEA_LEVEL, WORLD_SEED, WORLD_SIZE } from '../config';
+import { CITY_GROUND, PLATFORM } from './cityplan';
 
 export type Biome = 'water' | 'wetSand' | 'sand' | 'grass' | 'scrub' | 'rock';
 
@@ -102,11 +103,12 @@ export class Heightfield {
       h += n.ridged(px * 9.0 + 3, pz * 9.0 - 8, 3) * 1.6 * smoothstep(0.02, 0.65, d);
     }
 
-    // The village terrace: a flat, gently rising shelf behind the beach.
-    const townM = this.townMask(x, z, land);
-    if (townM > 0.001) {
-      const terrace = 3.55 + (108 - z) * 0.016 + n.fbm(x * 0.014 + 3, z * 0.014, 2) * 0.3;
-      h = lerp(h, terrace, townM);
+    // The city platform: a dead-flat shelf behind the beach. Roads, kerbs and car
+    // suspension all assume exactly this height, so the flattening has to be total;
+    // the edge blends out over eighteen metres into the natural terrace.
+    const plat = platformMask(x, z);
+    if (plat > 0.001) {
+      h = lerp(h, CITY_GROUND, plat);
     }
 
     // A sea stack outside the cove: a small island the eye can rest on
@@ -122,13 +124,13 @@ export class Heightfield {
     return h;
   }
 
-  /** 1 inside the village terrace, 0 outside. Used for flattening and placement. */
+  /** 1 inside the city terrace, 0 outside. Used for placement decisions. */
   townMask(x: number, z: number, land = Number.NaN): number {
     const l = Number.isFinite(land)
       ? land
       : 1 - Math.hypot(x / 300, z / 300);
-    const mx = smoothstep(158, 132, Math.abs(x));
-    const mz = smoothstep(-26, -4, z) * smoothstep(116, 104, z);
+    const mx = smoothstep(176, 136, Math.abs(x));
+    const mz = smoothstep(-62, -36, z) * smoothstep(120, 104, z);
     return mx * mz * smoothstep(0.02, 0.14, l);
   }
 
@@ -199,9 +201,12 @@ export class Heightfield {
     target.lerp(tmpC.setHex(PALETTE.sandWet), wet * 0.92);
     target.lerp(tmpC.setHex(PALETTE.sandUnder), smoothstep(-0.4, -2.2, h) * 0.8);
 
-    // grass and scrub inland
+    // grass and scrub inland — never on the beach itself, which stays gold
+    const beachZone = smoothstep(95, 102, z);
     const grassMix =
-      smoothstep(2.4, 5.4, h + grain * 1.5) * (1 - smoothstep(0.4, 0.78, slope));
+      smoothstep(2.4, 5.4, h + grain * 1.5) *
+      (1 - smoothstep(0.4, 0.78, slope)) *
+      (1 - beachZone);
     if (grassMix > 0.001) {
       const g1 = tmpA.setHex(PALETTE.grassSun);
       const g2 = tmpB.setHex(PALETTE.grassMid);
@@ -251,6 +256,19 @@ export class Heightfield {
   waterDepthAt(x: number, z: number): number {
     return Math.max(0, SEA_LEVEL - this.heightAt(x, z));
   }
+}
+
+/**
+ * 1 on the flat city platform, easing to 0 outside it. The seaward edge drops away
+ * quickly (five metres) so the promenade reads as a real seawall above the sand;
+ * the landward edges get a long eighteen-metre skirt into the hillside.
+ */
+function platformMask(x: number, z: number): number {
+  const dx = Math.max(PLATFORM.x0 - x, 0, x - PLATFORM.x1);
+  const dz = Math.max(PLATFORM.z0 - z, 0, z - PLATFORM.z1);
+  const d = Math.hypot(dx, dz);
+  const skirt = z > PLATFORM.z1 ? 5 : dz > 0 ? 14 : 18;
+  return 1 - smoothstep(0, skirt, d);
 }
 
 const TMP_NORMAL = new THREE.Vector3();

@@ -64,16 +64,16 @@ export const PALETTE = {
 
 /** Golden-hour grade used by the post stack and fog. */
 export const GRADE = {
-  exposure: 0.7,
-  bloomStrength: 0.3,
-  bloomThreshold: 1.0,
-  bloomRadius: 0.5,
-  fogNear: 220,
+  exposure: 0.98,
+  bloomStrength: 0.22,
+  bloomThreshold: 1.05,
+  bloomRadius: 0.55,
+  fogNear: 260,
   fogFar: 1900,
-  grain: 0.016,
-  vignette: 0.34,
-  saturation: 1.22,
-  contrast: 1.12,
+  grain: 0.014,
+  vignette: 0.24,
+  saturation: 1.12,
+  contrast: 1.03,
 } as const;
 
 export type QualityName = 'low' | 'medium' | 'high';

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../config';
 import type { Heightfield } from './heightfield';
 import type { WorldContext, WorldModule } from './types';
+import { isCity } from './cityplan';
 
 interface Placement {
   x: number;
@@ -311,6 +312,8 @@ function sample(
 
 /** Road corridor, plaza and beach car park — no grass through the paving. */
 function isPaved(x: number, z: number): boolean {
+  // The whole city platform is paved, planted or built: no wild grass clumps.
+  if (isCity(x, z)) return true;
   if (Math.abs(x) < 146) {
     // main street
     if (z > 38 && z < 66) return true;

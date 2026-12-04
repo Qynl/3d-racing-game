@@ -16,12 +16,25 @@ export interface PlayerFrame {
   head: THREE.Vector3;
 }
 
+export interface CarView {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  speed: number;
+  steer: number;
+}
+
 export interface CameraRig {
   camera: THREE.PerspectiveCamera;
   yaw: number;
   pitch: number;
   mode: 'third' | 'first';
   update(dt: number, player: PlayerFrame, input: InputState): void;
+  /** Low chase camera for driving. Pass snap on the frame the player gets in. */
+  updateCar(dt: number, car: CarView, input: InputState, snap?: boolean): void;
+  /** The camera has its own orbit offset in a car; clear it on exit. */
+  resetCarCam(): void;
   /** Jump straight to the framed third-person view, for scripted shots. */
   snapTo(player: PlayerFrame): void;
   intro(dt: number, elapsed: number): void;
@@ -47,6 +60,8 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
   let bob = 0;
   let introBlend = 0;
   let fov = 32;
+  let carOrbit = 0;
+  let carPitch = 0.09;
 
   const pivot = new THREE.Vector3();
   const desired = new THREE.Vector3();
@@ -267,14 +282,106 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
       camera.lookAt(currentLook);
       introBlend = 1;
     },
+    resetCarCam() {
+      carOrbit = 0;
+      carPitch = 0.09;
+    },
+    updateCar(dt: number, car: CarView, input: InputState, snap = false) {
+      dt = Math.min(dt, 0.05);
+      carOrbit -= input.lookX * 1.35;
+      carPitch = THREE.MathUtils.clamp(carPitch + input.lookY * 0.9, -0.28, 0.62);
+      const moving = Math.abs(car.speed) > 2.5;
+      carOrbit = THREE.MathUtils.damp(carOrbit, 0, moving ? 1.35 : 0.25, dt);
+
+      const lookYaw = car.yaw + carOrbit;
+      const speedT = THREE.MathUtils.clamp(Math.abs(car.speed) / 32, 0, 1);
+      const distance = 7.05 + speedT * 2.2;
+      const horizontal = Math.cos(carPitch) * distance;
+      const height = 2.55 + Math.sin(carPitch) * distance;
+
+      desired.set(
+        car.x - Math.sin(lookYaw) * horizontal,
+        car.y + height,
+        car.z - Math.cos(lookYaw) * horizontal,
+      );
+
+      // Never let the chase camera sink into the road, a dune or a shop.
+      const floor = Math.max(hf.heightAt(desired.x, desired.z) + 0.75, 1.1);
+      if (desired.y < floor) desired.y = floor;
+
+      let cover = 1;
+      for (let i = 1; i <= 6; i++) {
+        const t = i / 6;
+        const px = car.x + (desired.x - car.x) * t;
+        const pz = car.z + (desired.z - car.z) * t;
+        const py = car.y + (desired.y - car.y) * t + 0.4;
+        if (py < hf.heightAt(px, pz) + 0.35) {
+          cover = Math.max(0.18, (i - 1) / 6);
+          break;
+        }
+        let blocked = false;
+        for (const c of colliders) {
+          if (!c.box) continue;
+          if (c.h !== undefined && py > hf.heightAt(c.x, c.z) + c.h + 0.3) continue;
+          const ca = Math.cos(c.box.rot);
+          const sa = Math.sin(c.box.rot);
+          const dx = px - c.x;
+          const dz = pz - c.z;
+          const lx = dx * ca + dz * sa;
+          const lz = -dx * sa + dz * ca;
+          if (Math.abs(lx) < c.box.hx + 0.25 && Math.abs(lz) < c.box.hz + 0.25) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) {
+          cover = Math.max(0.18, (i - 1) / 6);
+          break;
+        }
+      }
+
+      desired.x = car.x + (desired.x - car.x) * cover;
+      desired.z = car.z + (desired.z - car.z) * cover;
+      desired.y = car.y + (desired.y - car.y) * Math.max(0.5, cover) + 0.3;
+
+      if (snap) camera.position.copy(desired);
+      const k = snap ? 30 : 8.5;
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, desired.x, k, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, desired.y, k + 1.5, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, desired.z, k, dt);
+
+      const ahead = 3.6 + speedT * 2.4;
+      lookTarget.set(
+        car.x + Math.sin(lookYaw) * ahead,
+        car.y + 1.25 + Math.sin(carPitch) * 1.2,
+        car.z + Math.cos(lookYaw) * ahead,
+      );
+      currentLook.lerp(lookTarget, 1 - Math.exp(-(snap ? 40 : 12) * dt));
+      camera.lookAt(currentLook);
+
+      const targetFov = 62 + speedT * 20;
+      fov = THREE.MathUtils.damp(camera.fov, targetFov, 3.4, dt);
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+
+      const bank = -car.steer * THREE.MathUtils.clamp(Math.abs(car.speed) / 16, 0, 1) * 0.09;
+      camera.rotateZ(THREE.MathUtils.damp(0, bank, 5, dt));
+
+      if (trauma > 0.001) {
+        const s = trauma * trauma;
+        camera.position.x += (Math.random() * 2 - 1) * s * 0.11;
+        camera.position.y += (Math.random() * 2 - 1) * s * 0.11;
+        trauma = Math.max(0, trauma - dt * 2.2);
+      }
+    },
     intro(dt: number, elapsed: number) {
       dt = Math.min(dt, 0.05);
       introBlend = 0;
-      // Establishing shot: low over the bay, looking back at the beach, the palms and
-      // the village on its terrace, with a slow lateral drift.
-      const cx = 30 + Math.sin(elapsed * 0.06) * 9;
-      const cz = 196 - Math.sin(elapsed * 0.04) * 5;
-      const cy = 10.5 + Math.sin(elapsed * 0.09) * 0.5;
+      // Establishing shot: out over the bay, drifting across the waterfront and up
+      // Ocean Drive to the downtown skyline.
+      const cx = 18 + Math.sin(elapsed * 0.05) * 22;
+      const cz = 208 - Math.sin(elapsed * 0.035) * 12;
+      const cy = 30 + Math.sin(elapsed * 0.08) * 2.2;
 
       camera.position.set(
         THREE.MathUtils.damp(camera.position.x, cx, 1.1, dt),
@@ -283,15 +390,15 @@ export function createCameraRig(aspect: number, hf: Heightfield, colliders: Coll
       );
 
       lookTarget.set(
-        -8 + Math.sin(elapsed * 0.045) * 4,
-        8.5,
-        104 + Math.sin(elapsed * 0.03) * 3,
+        -2 + Math.sin(elapsed * 0.04) * 16,
+        12 + Math.sin(elapsed * 0.05) * 1.5,
+        62 + Math.sin(elapsed * 0.03) * 6,
       );
       currentLook.lerp(lookTarget, 1 - Math.exp(-1.6 * dt));
       camera.lookAt(currentLook);
       camera.rotateZ(Math.sin(elapsed * 0.35) * 0.006);
 
-      fov = THREE.MathUtils.damp(camera.fov, 47, 1.1, dt);
+      fov = THREE.MathUtils.damp(camera.fov, 52, 1.1, dt);
       camera.fov = fov;
       camera.updateProjectionMatrix();
     },

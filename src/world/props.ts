@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../engine/noise';
 import { PALETTE } from '../config';
 import type { WorldContext, WorldModule } from './types';
+import { isCity } from './cityplan';
 
 export function buildProps(ctx: WorldContext): WorldModule {
   const { heightfield: hf } = ctx;
@@ -192,6 +193,7 @@ export function buildProps(ctx: WorldContext): WorldModule {
   for (let i = 0; i < 14; i++) {
     const x = 10 + (rng() - 0.5) * 45;
     const z = 120 + (rng() - 0.5) * 45;
+    if (isCity(x, z)) continue;
     if (hf.heightAt(x, z) < 0.4) continue;
     const nut = new THREE.Mesh(nutGeo, nutMat);
     nut.position.set(x, hf.heightAt(x, z) + 0.1, z);
@@ -211,6 +213,7 @@ export function buildProps(ctx: WorldContext): WorldModule {
     const dist = 4 + rng() * 70;
     const x = Math.cos(angle) * dist;
     const z = 150 + Math.sin(angle) * dist * 0.5;
+    if (isCity(x, z)) continue;
     const h = hf.heightAt(x, z);
     if (h < -0.3 || h > 2.2) continue;
     const shell = new THREE.Mesh(new THREE.ConeGeometry(0.05 + rng() * 0.04, 0.09, 5), shellMat);

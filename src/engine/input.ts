@@ -15,6 +15,8 @@ export interface InputState {
   jump: boolean;
   /** Shift held. */
   sprint: boolean;
+  /** Space or Shift held — handbrake while driving. */
+  handbrake: boolean;
   /** True while any movement input is present. */
   moving: boolean;
 }
@@ -30,6 +32,7 @@ export class Input {
     lookY: 0,
     jump: false,
     sprint: false,
+    handbrake: false,
     moving: false,
   };
 
@@ -72,7 +75,7 @@ export class Input {
         this.jumpQueued = true;
         if (this.enabled) ev.preventDefault();
       }
-      if (code === 'KeyV' || code === 'KeyM' || code === 'KeyC') this.onKeyAction?.(code);
+      this.onKeyAction?.(code);
       if (
         this.enabled &&
         ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)
@@ -174,6 +177,7 @@ export class Input {
     s.lookY = this.pendingLookY;
     s.jump = this.jumpQueued || this.touchJumpQueued;
     s.sprint = k.has('ShiftLeft') || k.has('ShiftRight') || this.touchSprint;
+    s.handbrake = k.has('ShiftLeft') || k.has('ShiftRight') || k.has('Space');
     s.moving = Math.hypot(forward, right) > 0.08;
 
     this.pendingLookX = 0;

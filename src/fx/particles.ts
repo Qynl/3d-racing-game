@@ -77,7 +77,9 @@ export class AmbientFX {
           vColor = aColor;
           vAlpha = aAlpha;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = aSize * (320.0 / max(-mv.z, 0.1));
+          // A particle drifting past the lens must never fill the screen: without
+          // this clamp a footstep mote becomes a two-metre slab of colour.
+          gl_PointSize = clamp(aSize * (320.0 / max(-mv.z, 0.1)), 1.0, 26.0);
           gl_Position = projectionMatrix * mv;
         }
       `,

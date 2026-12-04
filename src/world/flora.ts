@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mulberry32, Noise, clamp } from '../engine/noise';
 import { PALETTE } from '../config';
 import type { WorldContext, WorldModule } from './types';
+import { isCity } from './cityplan';
 
 const GRASS_HEIGHT = 0.42;
 
@@ -49,6 +50,7 @@ export function buildFlora(ctx: WorldContext): WorldModule {
       const x = gx + (rng() - 0.5) * cell;
       const z = gz + (rng() - 0.5) * cell;
       if (Math.hypot(x, z - 150) < 8) continue;
+      if (isCity(x, z)) continue;
       const h = hf.heightAt(x, z);
       if (h < 2.4) continue;
       const biome = hf.biomeAt(x, z);
@@ -118,6 +120,7 @@ export function buildFlora(ctx: WorldContext): WorldModule {
       const x = (rng() * 2 - 1) * 300;
       const z = (rng() * 2 - 1) * 290;
       if (Math.hypot(x, z - 150) < 12) continue;
+      if (isCity(x, z)) continue;
       const h = hf.heightAt(x, z);
       if (h < minH || h > maxH) continue;
       if (!biomes.includes(hf.biomeAt(x, z))) continue;

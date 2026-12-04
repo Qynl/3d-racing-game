@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config';
 import { mulberry32 } from '../engine/noise';
 import type { WorldContext, WorldModule } from './types';
+import { isCity } from './cityplan';
 
 export function buildBeachDetail(ctx: WorldContext): WorldModule {
   const hf = ctx.heightfield;
@@ -110,6 +111,7 @@ export function buildBeachDetail(ctx: WorldContext): WorldModule {
       const zLine = waterline(x);
       if (!Number.isFinite(zLine)) continue;
       const z = zLine - 6.5 - rng() * 6;
+      if (isCity(x, z)) continue;
       const y = ground(x, z);
       if (y < 0.2 || y > 1.6) continue;
       dummy.position.set(x, y + 0.015, z);
@@ -153,6 +155,7 @@ export function buildBeachDetail(ctx: WorldContext): WorldModule {
       const zLine = waterline(x);
       if (!Number.isFinite(zLine)) continue;
       const z = zLine - 4 - rng() * 12;
+      if (isCity(x, z)) continue;
       const y = ground(x, z);
       if (y < 0.12 || y > 2.0) continue;
       const s = 0.4 + rng() * 1.6;
@@ -214,6 +217,7 @@ export function buildBeachDetail(ctx: WorldContext): WorldModule {
       const zLine = waterline(x);
       if (!Number.isFinite(zLine)) continue;
       const z = zLine - 9 - rng() * 16;
+      if (isCity(x, z)) continue;
       const y = ground(x, z);
       if (y < 0.8 || y > 3.4) continue;
       if (hf.slopeAt(x, z) > 0.3) continue;

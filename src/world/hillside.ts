@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../engine/noise';
 import type { Heightfield } from './heightfield';
+import { isCity } from './cityplan';
 import type { WorldContext, WorldModule } from './types';
 import {
   Buckets,
@@ -32,8 +33,8 @@ const GALV = 0x9aa3a2;
 const WHITE_WALL = 0xf1ebdd;
 const CHURCH_ROOF = 0x4f6157;
 
-const CHURCH = { x: -95, z: -28 } as const;
-const TOWER = { x: 85, z: -45 } as const;
+const CHURCH = { x: -96, z: -56 } as const;
+const TOWER = { x: 85, z: -46 } as const;
 
 interface Lot {
   x: number;
@@ -92,20 +93,18 @@ function dist(a: { x: number; z: number }, b: { x: number; z: number }): number 
 
 /* ------------------------------------------------------------------- layout */
 
+// The hillside lane now stays behind the city: the flat platform owns everything from
+// z = -26 south, so the old switchback that ran down Main Street is gone.
 const LANE_PATH: Array<[number, number]> = [
-  [-12, 47],
-  [-30, 43],
-  [-52, 47],
-  [-72, 40],
-  [-84, 27],
-  [-74, 14],
-  [-52, 10],
-  [-30, 4],
-  [-18, -9],
-  [-30, -24],
-  [-54, -36],
-  [-80, -48],
-  [-104, -58],
+  [-146, -38],
+  [-108, -42],
+  [-72, -46],
+  [-34, -50],
+  [4, -52],
+  [42, -48],
+  [78, -44],
+  [112, -50],
+  [140, -62],
 ];
 
 function laneDistance(x: number, z: number): number {
@@ -133,7 +132,8 @@ function planLots(hf: Heightfield, rng: () => number): Lot[] {
 
   for (let attempt = 0; attempt < 4200 && lots.length < wanted; attempt++) {
     const x = -158 + rng() * 316;
-    const z = -96 + rng() * 88;
+    const z = -96 + rng() * 58;
+    if (isCity(x, z)) continue;
 
     const h = hf.heightAt(x, z);
     if (h < 6.4 || h > 44) continue;
@@ -629,7 +629,7 @@ export function buildHillside(ctx: WorldContext): WorldModule {
   emitLane(buckets, hf, rng);
 
   for (const x of [-118, -66, -6, 46, 104]) {
-    emitStairs(buckets, hf, x, -8, 40);
+    emitStairs(buckets, hf, x, -44, -28);
   }
 
   const lots = planLots(hf, rng);
@@ -641,6 +641,7 @@ export function buildHillside(ctx: WorldContext): WorldModule {
   // a few rock walls and hedges along the lane, and street trees at the bends
   for (let i = 1; i < LANE_PATH.length - 1; i += 2) {
     const [x, z] = LANE_PATH[i];
+    if (isCity(x, z)) continue;
     const h = hf.heightAt(x, z);
     bTree(buckets, rng, x + 3.4, z + 1.4, h);
   }

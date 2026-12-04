@@ -3,13 +3,23 @@ import * as THREE from 'three';
 import { pickQuality } from './config';
 import { createWorld, type World } from './world/world';
 import { buildCharacter } from './player/character';
-import { createController, findBeachSpawn, type WalkController } from './player/controller';
+import { createController, type WalkController } from './player/controller';
 import { createCameraRig, type CameraRig, type PlayerFrame } from './engine/camera';
 import { Input } from './engine/input';
 import { createPostFX, type PostStack } from './engine/postfx';
 import { AmbientFX } from './fx/particles';
 import { Ambience } from './audio/audio';
+import { Soundscape } from './audio/soundscape';
 import { clamp } from './engine/noise';
+import { citySurfaceAt } from './world/cityroads';
+import { createCar, type DriveableCar } from './game/vehicle';
+import type { CarKind } from './game/cartypes';
+import { createTraffic, type TrafficSystem } from './game/traffic';
+import { createPedestrians, type PedestrianSystem } from './game/pedestrians';
+import { createPolice, type PoliceSystem } from './game/police';
+import { createMissions, type MissionSystem } from './game/missions';
+import { createHud, type Hud } from './game/hud';
+import { hud, toast } from './game/hudstate';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -24,6 +34,7 @@ const hintText = $<HTMLSpanElement>('hint-text');
 const pauseEl = $<HTMLDivElement>('pause');
 const fatalEl = $<HTMLDivElement>('fatal');
 const crosshair = $<HTMLDivElement>('crosshair');
+const appEl = $<HTMLDivElement>('app');
 
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
 
@@ -80,6 +91,17 @@ let character: ReturnType<typeof buildCharacter>;
 let fx: AmbientFX;
 let postfx: PostStack;
 let audio: Ambience;
+let soundscape: Soundscape;
+let traffic: TrafficSystem;
+let peds: PedestrianSystem;
+let police: PoliceSystem;
+let missions: MissionSystem;
+let hudUi: Hud;
+let car: DriveableCar;
+/** Cars the player can get into: the active one plus any left parked around town. */
+const fleet: DriveableCar[] = [
+];
+
 const input = new Input(canvas);
 const clock = new THREE.Clock();
 
@@ -87,6 +109,9 @@ let entered = false;
 let elapsed = 0;
 let firstPerson = false;
 let hadLock = false;
+let inCar = false;
+let carSnapFrame = false;
+let sirenActive = false;
 
 const playerFrame: PlayerFrame = {
   position: new THREE.Vector3(),
@@ -97,8 +122,17 @@ const playerFrame: PlayerFrame = {
   head: new THREE.Vector3(),
 };
 
+// Parked in the kerbside bay, not in the driving lane, and a short walk from the
+// player's start so the first thing you see is a car you can get into.
+const CAR_SPAWN = { x: -26, z: 52.4, yaw: Math.PI / 2 };
+
+function groundHeight(x: number, z: number): number {
+  return Math.max(world.heightfield.heightAt(x, z), citySurfaceAt(x, z));
+}
+
 async function boot() {
   audio = new Ambience();
+  soundscape = new Soundscape();
 
   world = await createWorld(renderer, quality, (p) => {
     loadingBar.style.width = `${Math.round(p * 100)}%`;
@@ -111,12 +145,9 @@ async function boot() {
   );
   cameraRig.pitch = 0.05;
 
-  const spot = findBeachSpawn(world.heightfield);
-  const spawn = new THREE.Vector3(spot.x, 0, spot.z);
-  spawn.y = world.heightfield.heightAt(spawn.x, spawn.z);
   controller = createController(world.heightfield, world.colliders);
-  controller.teleport(spawn.x, spawn.z);
-  controller.yaw = 0.12;
+  controller.teleport(-34, 55.4);
+  controller.yaw = Math.PI / 2;
   cameraRig.yaw = controller.yaw;
 
   character = buildCharacter();
@@ -129,7 +160,53 @@ async function boot() {
 
   postfx = createPostFX(renderer, world.scene, cameraRig.camera, quality);
 
-  // footsteps drive sound, dust and a touch of camera shake
+  /* ------------------------------------------------------------- the city */
+  traffic = createTraffic(world.scene, world.heightfield, world.colliders);
+  peds = createPedestrians(world.scene, world.heightfield);
+  police = createPolice(world.scene, world.heightfield, world.colliders);
+  missions = createMissions(world.scene, world.heightfield);
+  hudUi = createHud(appEl);
+
+  car = createCar('sports', 0xb63a2f);
+  car.reset(CAR_SPAWN.x, CAR_SPAWN.z, CAR_SPAWN.yaw);
+  fleet.push(car);
+
+  // Two more cars parked around the bay, so the town feels like somewhere you can
+  // help yourself rather than a single-car demo.
+  const pickup = createCar('pickup', 0x2f6f7a);
+  pickup.reset(12, 78.9, -Math.PI / 2);
+  fleet.push(pickup);
+  const taxi = createCar('taxi', 0xd9a53c);
+  taxi.reset(72, 89.1, Math.PI / 2);
+  fleet.push(taxi);
+
+  for (const c of fleet) {
+    c.model.root.position.set(c.position.x, groundHeight(c.position.x, c.position.z), c.position.z);
+    world.scene.add(c.model.root);
+  }
+
+  car.onImpact = (intensity) => {
+    soundscape.crash(intensity);
+    cameraRig.addTrauma(intensity * 0.4);
+    if (intensity > 0.25) {
+      hud.health = Math.max(0, hud.health - intensity * 5);
+    }
+    if (intensity > 0.18) police.addHeat(intensity * 0.9);
+  };
+  car.onSkid = (on) => soundscape.skid(on);
+
+  police.onSiren = (on) => {
+    sirenActive = on;
+    soundscape.siren(on);
+  };
+  police.onBusted = () => {
+    soundscape.reward();
+    car.reset(CAR_SPAWN.x, CAR_SPAWN.z, CAR_SPAWN.yaw);
+    if (inCar) carSnapFrame = true;
+    police.clearWanted();
+  };
+
+  /* --------------------------------------------------------------- audio */
   controller.onStep = (kind) => {
     fx.footstep(controller.position.x, controller.position.y, controller.position.z, kind);
     audio.footstep(kind, clamp(controller.speed / 4, 0.5, 1.2));
@@ -137,10 +214,22 @@ async function boot() {
   };
 
   input.onKeyAction = (code) => {
+    if (!entered) return;
     if (code === 'KeyV') setFirstPerson(!firstPerson);
     if (code === 'KeyM') {
-      audio.setMuted(!audio.isMuted);
-      flashHint(audio.isMuted ? 'Sound off' : 'Sound on', 1400);
+      const muted = !soundscape.isMuted;
+      soundscape.setMuted(muted);
+      audio.setMuted(muted);
+      flashHint(muted ? 'Sound off' : 'Sound on', 1400);
+    }
+    if (code === 'KeyR' && inCar) {
+      soundscape.nextStation();
+      flashHint(soundscape.radioName, 2200);
+    }
+    if (code === 'KeyE') handleAction();
+    if (code === 'KeyH') {
+      if (inCar) soundscape.horn();
+      else flashHint('Get in a car to honk', 1200);
     }
   };
 
@@ -159,7 +248,6 @@ async function boot() {
       hintEl.classList.remove('visible');
     } else {
       canvas.classList.remove('locked');
-      // only pause when the player actually had mouse capture and lost it
       if (hadLock) {
         pauseEl.hidden = false;
         input.enabled = false;
@@ -171,21 +259,27 @@ async function boot() {
   setupEnter();
   setupPause();
 
-  // Development hook: lets a script place the walker and frame a shot.
+  // Development hook: lets a script place the walker, spawn a car or frame a shot.
   (window as unknown as Record<string, unknown>).__cove = {
     player: controller.position,
     controller,
     cameraRig,
     character,
     world,
+    car,
+    traffic,
+    police,
+    missions,
+    hud,
+    hudUi,
     place(x: number, z: number, yaw = 0, pitch = 0.02) {
+      leaveCar(false);
       controller.teleport(x, z);
       controller.yaw = yaw;
       cameraRig.yaw = yaw;
       cameraRig.pitch = pitch;
       character.root.position.copy(controller.position);
       character.root.rotation.y = controller.yaw;
-      // snap the camera so a screenshot taken this frame is already framed
       playerFrame.position.copy(controller.position);
       playerFrame.yaw = controller.yaw;
       playerFrame.speed = 0;
@@ -193,6 +287,17 @@ async function boot() {
       playerFrame.verticalVel = 0;
       character.head.getWorldPosition(playerFrame.head);
       cameraRig.snapTo(playerFrame);
+    },
+    spawnCar(kind: CarKind = 'sports', x = CAR_SPAWN.x, z = CAR_SPAWN.z, yaw = CAR_SPAWN.yaw) {
+      car.reset(x, z, yaw);
+      car.model.root.position.y = groundHeight(x, z);
+    },
+    getIn() {
+      enterCar(true);
+    },
+    placeCar(x: number, z: number, yaw: number) {
+      car.reset(x, z, yaw);
+      carSnapFrame = true;
     },
     look(yaw: number, pitch: number) {
       cameraRig.yaw = yaw;
@@ -204,14 +309,31 @@ async function boot() {
     releaseCam() {
       freeCam = null;
     },
+    addHeat(n: number) {
+      police.addHeat(n);
+    },
+    /** Raycast the scene at normalised screen coords; used to identify stray geometry. */
+    pick(nx: number, ny: number) {
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(nx, ny), cameraRig.camera);
+      return ray.intersectObjects(world.scene.children, true).slice(0, 5).map((h) => ({
+        name: h.object.name || h.object.type,
+        dist: Math.round(h.distance * 10) / 10,
+        p: h.point.toArray().map((v) => Math.round(v * 10) / 10),
+        face: h.faceIndex,
+      }));
+    },
     info() {
       return {
         player: controller.position.toArray(),
-        yaw: controller.yaw,
+        car: car.position.toArray(),
+        inCar,
+        carSpeed: car.speed,
+        yaw: inCar ? car.yaw : controller.yaw,
         cam: cameraRig.camera.position.toArray(),
-        camYaw: cameraRig.yaw,
-        facing: character.root.rotation.y,
-        ground: world.heightfield.heightAt(controller.position.x, controller.position.z),
+        wanted: police.wanted,
+        cash: hud.cash,
+        bodies: traffic.bodies.length,
       };
     },
   };
@@ -224,6 +346,87 @@ async function boot() {
     startLoop();
   }, 420);
 }
+
+/* --------------------------------------------------------------- interact */
+
+function nearestCar(): { car: DriveableCar; dist: number } {
+  let best = { car, dist: Infinity };
+  for (const c of fleet) {
+    const d = Math.hypot(controller.position.x - c.position.x, controller.position.z - c.position.z);
+    if (d < best.dist) best = { car: c, dist: d };
+  }
+  return best;
+}
+
+function nearestCarDistance(): number {
+  return nearestCar().dist;
+}
+
+function handleAction(): void {
+  if (missions.interact()) return;
+  if (inCar) leaveCar(true);
+  else enterCar();
+}
+
+function enterCar(force = false): void {
+  if (inCar) return;
+  const target = nearestCar();
+  if (!force && target.dist > 3.6) return;
+  car = target.car;
+  car.setDriver(true);
+  inCar = true;
+  hud.inVehicle = true;
+  hud.vehicleName = 'Kōlea GT';
+  carSnapFrame = true;
+  character.root.visible = false;
+  cameraRig.setMode('third');
+  cameraRig.resetCarCam();
+  if (soundscape) soundscape.door();
+}
+
+function leaveCar(announce = false): void {
+  if (!inCar) return;
+  const side = new THREE.Vector3(Math.cos(car.yaw), 0, -Math.sin(car.yaw));
+  let placed = false;
+  for (const offset of [1.95, -1.95, -2.7, 2.7]) {
+    const x = car.position.x + side.x * offset;
+    const z = car.position.z + side.z * offset;
+    if (world.heightfield.waterDepthAt(x, z) < 0.15 && !blockedAt(x, z)) {
+      controller.teleport(x, z);
+      placed = true;
+      break;
+    }
+  }
+  if (!placed) controller.teleport(car.position.x, car.position.z);
+  controller.yaw = car.yaw;
+  cameraRig.yaw = car.yaw;
+  inCar = false;
+  car.setDriver(false);
+  hud.inVehicle = false;
+  character.root.visible = !firstPerson;
+  character.root.position.copy(controller.position);
+  character.root.rotation.y = controller.yaw;
+  if (soundscape) soundscape.door();
+  if (announce) flashHint('On foot', 1100);
+}
+
+function blockedAt(x: number, z: number): boolean {
+  for (const c of world.colliders) {
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const r = c.r + 0.4;
+    if (dx * dx + dz * dz > r * r) continue;
+    if (!c.box) return true;
+    const ca = Math.cos(c.box.rot);
+    const sa = Math.sin(c.box.rot);
+    const lx = dx * ca + dz * sa;
+    const lz = -dx * sa + dz * ca;
+    if (Math.abs(lx) < c.box.hx && Math.abs(lz) < c.box.hz) return true;
+  }
+  return false;
+}
+
+/* ------------------------------------------------------------------- loop */
 
 function startLoop() {
   const tick = () => {
@@ -241,18 +444,57 @@ function startLoop() {
         wade: 0,
         running: false,
       });
-      const h = world.heightfield.heightAt(controller.position.x, controller.position.z);
+      const h = groundHeight(controller.position.x, controller.position.z);
       controller.position.y = h;
       character.root.position.copy(controller.position);
       fx.update(dt, elapsed, controller.position);
       world.update(dt, elapsed, controller.position, cameraRig.camera);
+      postfx.render(dt);
+      return;
+    }
+
+    const state = input.sample(dt);
+    hud.prompt = '';
+    let frameX = controller.position.x;
+    let frameZ = controller.position.z;
+    let frameYaw = controller.yaw;
+
+    if (inCar) {
+      car.update(
+        dt,
+        {
+          throttle: state.forward,
+          steer: state.right,
+          handbrake: state.handbrake,
+        },
+        world.heightfield,
+        world.colliders,
+      );
+      resolveTrafficContacts();
+      frameX = car.position.x;
+      frameZ = car.position.z;
+      frameYaw = car.yaw;
+
+      cameraRig.updateCar(
+        dt,
+        {
+          x: car.position.x,
+          y: car.position.y,
+          z: car.position.z,
+          yaw: car.yaw,
+          speed: car.speed,
+          steer: car.steer,
+        },
+        state,
+        carSnapFrame,
+      );
+      carSnapFrame = false;
+
     } else {
-      const state = input.sample(dt);
       const wasGrounded = controller.grounded;
       const wasWading = controller.wade;
 
       controller.update(dt, state, cameraRig.yaw);
-
       character.root.position.copy(controller.position);
       character.root.rotation.y = controller.yaw;
       character.update(dt, {
@@ -276,15 +518,86 @@ function startLoop() {
       playerFrame.grounded = controller.grounded;
       playerFrame.verticalVel = controller.velocity.y;
       character.head.getWorldPosition(playerFrame.head);
-
       cameraRig.update(dt, playerFrame, state);
-
-      const depth = Math.max(0, -world.heightfield.heightAt(controller.position.x, controller.position.z));
-      fx.update(dt, elapsed, controller.position);
-      audio.update(dt, clamp(1 - depth / 2.2, 0, 1) * 0.5 + 0.4);
-      world.update(dt, elapsed, controller.position, cameraRig.camera);
-      void depth;
     }
+
+    /* ------------------------------------------------------------- systems */
+    const focus = inCar ? car.position : controller.position;
+
+    traffic.update(dt, {
+      x: focus.x,
+      z: focus.z,
+      inVehicle: inCar,
+      speed: inCar ? Math.abs(car.speed) : 0,
+    });
+
+    const bodies: Array<{ x: number; z: number; yaw: number; speed: number }> = [];
+    for (const b of traffic.bodies) bodies.push({ x: b.x, z: b.z, yaw: b.yaw, speed: b.speed });
+    if (inCar) {
+      bodies.push({ x: car.position.x, z: car.position.z, yaw: car.yaw, speed: Math.abs(car.speed) });
+    }
+    peds.update(dt, elapsed, cameraRig.camera, focus, bodies);
+
+    police.update(dt, {
+      x: focus.x,
+      z: focus.z,
+      inVehicle: inCar,
+      speed: inCar ? Math.abs(car.speed) : 0,
+    });
+
+    missions.update(dt, {
+      x: focus.x,
+      z: focus.z,
+      inVehicle: inCar,
+      speed: inCar ? Math.abs(car.speed) : 0,
+    });
+
+    if (!inCar && !missions.active && !hud.prompt) {
+      const near = nearestCar();
+      if (near.dist < 3.6) hud.prompt = near.car === car ? 'E — get in' : 'E — take this car';
+    }
+    if (hud.health <= 0) {
+      hud.health = 100;
+      toast('WRECKED — back on Main Street', 3600);
+      car.reset(CAR_SPAWN.x, CAR_SPAWN.z, CAR_SPAWN.yaw);
+      car.setDriver(inCar);
+      if (inCar) carSnapFrame = true;
+      else controller.teleport(-34, 55.4);
+    } else if (hud.health < 100) {
+      hud.health = Math.min(100, hud.health + dt * 3.5);
+    }
+
+    /* ---------------------------------------------------------------- HUD */
+    hud.speedKmh = inCar ? Math.abs(car.speed) * 3.6 : 0;
+    hud.radio = soundscape.radioName;
+    hud.inVehicle = inCar;
+    hud.health = Math.max(hud.health, 0);
+    hud.vehicleName =
+      car.kind === 'pickup' ? 'Kōlea Hauler'
+        : car.kind === 'taxi' ? 'Kōlea Cab'
+          : 'Kōlea GT';
+    hudUi.update(dt, {
+      x: frameX,
+      z: frameZ,
+      yaw: frameYaw,
+      inVehicle: inCar,
+      speedKmh: hud.speedKmh,
+    });
+
+    soundscape.update(dt, {
+      speed: inCar ? Math.abs(car.speed) : 0,
+      inVehicle: inCar,
+      vehicleKind: car.kind,
+      siren: sirenActive,
+      nearTraffic: clamp(traffic.bodies.length / 60, 0, 1),
+      onFoot: !inCar,
+      skid: inCar && (state.handbrake || car.steer !== 0),
+    });
+
+    const depth = Math.max(0, -world.heightfield.heightAt(focus.x, focus.z));
+    fx.update(dt, elapsed, focus);
+    audio.update(dt, clamp(1 - depth / 2.2, 0, 1) * 0.5 + 0.4);
+    world.update(dt, elapsed, focus, cameraRig.camera);
 
     if (freeCam) {
       cameraRig.camera.position.set(freeCam.p[0], freeCam.p[1], freeCam.p[2]);
@@ -295,6 +608,34 @@ function startLoop() {
     postfx.render(dt);
   };
   requestAnimationFrame(tick);
+}
+
+/* ---------------------------------------------------- player-car contacts */
+
+function resolveTrafficContacts(): void {
+  for (let i = 0; i < traffic.bodies.length; i++) {
+    const b = traffic.bodies[i];
+    if (b.speed === 0) continue; // parked cars are real colliders
+    const dx = car.position.x - b.x;
+    const dz = car.position.z - b.z;
+    const minDist = Math.max(1.85, car.width * 0.55) + 1.32;
+    const d = Math.hypot(dx, dz);
+    if (d >= minDist || d < 1e-4) continue;
+
+    const nX = dx / d;
+    const nZ = dz / d;
+    const push = minDist - d;
+    car.position.x += nX * push;
+    car.position.z += nZ * push;
+    car.velocity.x *= 0.5;
+    car.velocity.z *= 0.5;
+    traffic.bump(i, nX, nZ);
+    if (car.onImpact) car.onImpact(clamp(Math.abs(car.speed) / 22, 0.1, 0.9));
+    police.addHeat(0.35);
+    cameraRig.addTrauma(0.3);
+    soundscape.crash(clamp(Math.abs(car.speed) / 20, 0.2, 1));
+    return;
+  }
 }
 
 let freeCam: { p: [number, number, number]; l: [number, number, number] } | null = null;
@@ -308,12 +649,13 @@ function yawRate(yaw: number): number {
   return d;
 }
 
-/* ------------------------------------------------------------------ controls */
+/* ---------------------------------------------------------------- controls */
 
 function setupEnter() {
   const go = async () => {
     if (entered) return;
     entered = true;
+    hud.live = true;
     lastYaw = controller.yaw;
     introEl.classList.add('leaving');
     setTimeout(() => {
@@ -326,15 +668,17 @@ function setupEnter() {
     cameraRig.pitch = 0.06;
 
     await audio.start();
+    await soundscape.start();
     locEl.classList.add('visible');
     setTimeout(() => locEl.classList.remove('visible'), 7200);
 
     if (isTouch) {
-      flashHint('Drag to look · stick to walk', 4200);
+      flashHint('Stick to walk · drag to look · tap E to drive', 5000);
     } else {
       input.requestLock();
-      flashHint('W A S D walk · Shift run · Space jump · V first person', 5200);
+      flashHint('W A S D move · E get in the car · Shift run / handbrake', 6200);
     }
+    toast('Welcome to Kōlea Bay. Your car is on Main Street.', 4200);
   };
 
   enterBtn.addEventListener('click', (e) => {
@@ -363,10 +707,11 @@ function setupPause() {
   });
 }
 
-function setFirstPerson(on: boolean) {
+function setFirstPerson(on: boolean): void {
+  if (on && inCar) return;
   firstPerson = on;
   cameraRig.setMode(on ? 'first' : 'third');
-  character.setVisible(!on);
+  character.setVisible(!on && !inCar);
   crosshair.classList.toggle('visible', on);
   flashHint(on ? 'First person' : 'Third person', 1300);
 }
@@ -388,7 +733,7 @@ function onResize() {
   postfx.setSize(w, h);
 }
 
-/* --------------------------------------------------------------------- touch */
+/* ------------------------------------------------------------------- touch */
 
 function setupTouch() {
   document.body.classList.add('is-touch');
@@ -410,7 +755,14 @@ function setupTouch() {
   jump.textContent = 'jump';
   jump.style.bottom = '150px';
 
-  root.append(stick, run, jump);
+  const action = document.createElement('button');
+  action.className = 'touch__run';
+  action.type = 'button';
+  action.textContent = 'enter';
+  action.style.bottom = '86px';
+  action.style.right = '24px';
+
+  root.append(stick, run, jump, action);
 
   let stickId: number | null = null;
   const center = () => {
@@ -456,8 +808,11 @@ function setupTouch() {
     e.preventDefault();
     input.queueJump();
   });
+  action.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handleAction();
+  });
 
-  // drag anywhere else to look
   let lookId: number | null = null;
   let lx = 0;
   let ly = 0;
@@ -485,4 +840,3 @@ void boot().catch((err) => {
   fatalEl.hidden = false;
   loadingEl.classList.add('hidden');
 });
-

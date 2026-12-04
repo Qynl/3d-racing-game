@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { clamp } from '../engine/noise';
 import type { Heightfield } from '../world/heightfield';
+import { citySurfaceAt } from '../world/cityroads';
 import type { Collider } from '../world/types';
 import type { InputState } from '../engine/input';
 import type { PlayerController } from './types';
@@ -79,6 +80,9 @@ export function createController(hf: Heightfield, colliders: Collider[]): WalkCo
   const wish = new THREE.Vector3();
   const forward = new THREE.Vector3();
   const right = new THREE.Vector3();
+  /** Terrain, or the paved city surface when that is higher. */
+  const groundAt = (x: number, z: number): number =>
+    Math.max(hf.heightAt(x, z), citySurfaceAt(x, z));
 
   const api: WalkController = {
     position,
@@ -107,7 +111,7 @@ export function createController(hf: Heightfield, colliders: Collider[]): WalkCo
     update(dt: number, input: InputState, cameraYaw: number) {
       dt = Math.min(dt, 0.05);
 
-      const ground = hf.heightAt(position.x, position.z);
+      const ground = groundAt(position.x, position.z);
       const waterDepth = Math.max(0, -ground);
       wade = clamp(waterDepth / 1.2, 0, 1);
 
@@ -158,8 +162,8 @@ export function createController(hf: Heightfield, colliders: Collider[]): WalkCo
       velocity.y -= GRAVITY * dt;
       position.addScaledVector(velocity, dt);
 
-      // ---- terrain
-      const newGround = hf.heightAt(position.x, position.z);
+      // ---- terrain and pavement
+      const newGround = groundAt(position.x, position.z);
       if (position.y <= newGround) {
         position.y = newGround;
         velocity.y = 0;
@@ -244,7 +248,7 @@ export function createController(hf: Heightfield, colliders: Collider[]): WalkCo
       }
     },
     teleport(x: number, z: number) {
-      position.set(x, Math.max(hf.heightAt(x, z), 0.05), z);
+      position.set(x, Math.max(groundAt(x, z), 0.05), z);
       velocity.set(0, 0, 0);
     },
   } as WalkController;

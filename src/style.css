@@ -488,3 +488,28 @@ body.is-touch .keys {
   background: rgba(246, 231, 203, 0.24);
   color: var(--sand);
 }
+
+/* Narrow phones: the wordmark, tagline and key list were colliding. */
+@media (max-width: 560px) {
+  .intro__bottom {
+    padding-bottom: 20px;
+  }
+  .wordmark {
+    font-size: clamp(38px, 12vw, 62px);
+    line-height: 1.02;
+    margin-bottom: 12px;
+  }
+  .wordmark span {
+    margin-top: 4px;
+    font-size: 0.34em;
+  }
+  .tagline {
+    max-width: 30ch;
+    font-size: 13px;
+    line-height: 1.55;
+    margin-bottom: 16px;
+  }
+  .enter {
+    padding: 13px 18px;
+  }
+}
