@@ -39,42 +39,9 @@ export function buildBackdrop(ctx: WorldContext): WorldModule {
     group.add(mesh);
   }
 
-  // ---- sea stacks closer in, with a dusting of green
-  for (let i = 0; i < 3; i++) {
-    const angle = 2.1 + i * 0.35 + rng() * 0.2;
-    const dist = 460 + rng() * 220;
-    const h = 26 + rng() * 30;
-    const geo = new THREE.CylinderGeometry(4 + rng() * 4, 16 + rng() * 12, h, 7, 3);
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    for (let v = 0; v < pos.count; v++) {
-      const x = pos.getX(v);
-      const z = pos.getZ(v);
-      const y = pos.getY(v);
-      const wob = Math.sin(x * 0.8 + y * 0.4) * 2 + Math.cos(z * 0.9 - y * 0.3) * 2;
-      pos.setX(v, x + wob * 0.4);
-      pos.setZ(v, z + wob * 0.3);
-    }
-    geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(0x4d4a42).lerp(haze, 0.3),
-      roughness: 0.95,
-      metalness: 0,
-      flatShading: true,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(Math.cos(angle) * dist, h / 2 - 8, Math.sin(angle) * dist);
-    mesh.castShadow = true;
-    group.add(mesh);
-
-    const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(12 + rng() * 8, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.5),
-      new THREE.MeshStandardMaterial({ color: 0x4a6b40, roughness: 0.9, flatShading: true }),
-    );
-    cap.position.copy(mesh.position);
-    cap.position.y += h / 2 - 4;
-    cap.scale.set(1, 0.35, 1);
-    group.add(cap);
-  }
+  // The old offshore "sea stacks" were smooth 50 m cones with mushroom caps that
+  // read as scenery from another planet at this distance. The layered island ridges
+  // already give the horizon depth, so the near water stays open ocean.
 
   // ---- sailboat
   const boat = new THREE.Group();
